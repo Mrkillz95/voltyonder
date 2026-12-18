@@ -1,6 +1,6 @@
-# SpokeHalo
+# VoltYonder
 
-How far will your e-bike or e-scooter battery take you? SpokeHalo uses your GPS position, the map, the hills around you and the live weather to draw your range on the map, and tells you what battery you'll arrive with on any trip.
+How far will your e-bike or e-scooter battery take you? VoltYonder uses your GPS position, the map, the hills around you and the live weather to draw your range on the map, and tells you what battery you'll arrive with on any trip.
 
 ## What it does
 
@@ -19,9 +19,9 @@ Example: a Phantomgogo Phantom A10 with a 165 lb rider on flat ground at 68°F g
 
 ## Run it
 
-**Windows:** double-click `SpokeHalo.cmd` (or the SpokeHalo shortcut on your desktop). It starts a small server on this PC only and opens SpokeHalo in its own window. Close the minimized "SpokeHalo" window to quit. To add it to the Start menu, use Edge's menu: *Apps > Install SpokeHalo*.
+**Windows:** double-click `VoltYonder.cmd` (or the VoltYonder shortcut on your desktop). It starts a small server on this PC only and opens VoltYonder in its own window. Close the minimized "VoltYonder" window to quit. To add it to the Start menu, use Edge's menu: *Apps > Install VoltYonder*.
 
-**Phone:** phones only share GPS with sites served over HTTPS, so SpokeHalo has to be hosted online (GitHub Pages is free). Then open the link and use *Add to Home Screen*.
+**Phone:** phones only share GPS with sites served over HTTPS, so VoltYonder has to be hosted online (GitHub Pages is free). Then open the link and use *Add to Home Screen*.
 
 ## Data sources
 
@@ -35,7 +35,7 @@ All free and keyless, set in one `CFG` block at the top of `js/app.js`:
 | Weather | Open-Meteo | Free for non-commercial use |
 | Place search | Photon by komoot | Fair use |
 
-Before charging for SpokeHalo (the planned Plus subscription), switch these to commercial plans.
+Before charging for VoltYonder (the planned Plus subscription), switch these to commercial plans.
 
 ## Files
 
@@ -46,5 +46,5 @@ Before charging for SpokeHalo (the planned Plus subscription), switch these to c
 | `js/model.js` | The range maths |
 | `js/vehicles.js` | Scooter and e-bike list (specs rounded from makers' listings) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Install as an app, offline start-up, icons |
-| `desktop/serve.ps1`, `SpokeHalo.cmd` | Windows desktop launcher |
+| `desktop/serve.ps1`, `VoltYonder.cmd` | Windows desktop launcher |
 | `vendor/leaflet/` | Leaflet 1.9.4 map library |

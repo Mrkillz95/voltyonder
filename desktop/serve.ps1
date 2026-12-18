@@ -1,4 +1,4 @@
-# SpokeHalo for Windows.
+# VoltYonder for Windows.
 # Serves the app on this PC only (http://localhost) and opens it in its own window.
 # Close this window to quit.
 param([int]$Port = 8723, [switch]$NoWindow)
@@ -6,7 +6,7 @@ param([int]$Port = 8723, [switch]$NoWindow)
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $url = "http://localhost:$Port/"
 
-function Open-SpokeHalo {
+function Open-VoltYonder {
     $edge = @(
         "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
         "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe"
@@ -24,16 +24,16 @@ try {
     $listener.Start()
 } catch {
     # Already running in another window: just open the app.
-    if (-not $NoWindow) { Open-SpokeHalo }
+    if (-not $NoWindow) { Open-VoltYonder }
     exit
 }
 
-$host.UI.RawUI.WindowTitle = 'SpokeHalo'
+$host.UI.RawUI.WindowTitle = 'VoltYonder'
 Write-Host ''
-Write-Host '  SpokeHalo is running at' $url
+Write-Host '  VoltYonder is running at' $url
 Write-Host '  Keep this window open while you use it. Close it to quit.'
 Write-Host ''
-if (-not $NoWindow) { Open-SpokeHalo }
+if (-not $NoWindow) { Open-VoltYonder }
 
 $types = @{
     '.html' = 'text/html; charset=utf-8'

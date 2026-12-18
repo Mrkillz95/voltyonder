@@ -1,6 +1,6 @@
-// SpokeHalo offline support: keeps the app itself available with no signal.
+// VoltYonder offline support: keeps the app itself available with no signal.
 // Maps, routes, elevation and weather always come fresh from the network.
-const CACHE = 'spokehalo-v1';
+const CACHE = 'voltyonder-v1';
 const SHELL = [
   './',
   'index.html',

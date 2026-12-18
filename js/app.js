@@ -1,6 +1,6 @@
-/* SpokeHalo: how far your e-bike or e-scooter battery will take you. */
+/* VoltYonder: how far your e-bike or e-scooter battery will take you. */
 {
-  const M = window.SHModel;
+  const M = window.VYModel;
   const MI = M.MI, FT = 0.3048;
 
   // Every outside service lives here, so a paid version can swap in commercial plans.
@@ -55,12 +55,14 @@
   }
 
   // ---------- saved settings (this device only)
-  const KEY = 'spokehalo.v1';
+  const KEY = 'voltyonder.v1';
+  const OLD_KEYS = ['spokehalo.v1', 'voltrange.v1']; // the app's earlier names
   const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med' }, map: 'street' };
   const S = load();
   function load() {
     try {
-      const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+      const raw = localStorage.getItem(KEY) ?? OLD_KEYS.map(k => localStorage.getItem(k)).find(Boolean) ?? '{}';
+      const s = JSON.parse(raw);
       return { ...DEF, ...s, mode: { ...DEF.mode, ...(s.mode || {}) } };
     } catch {
       return JSON.parse(JSON.stringify(DEF));
@@ -531,7 +533,7 @@
   async function planRoute(dest) {
     const o = origin();
     if (!vehicle()) return openSetup('type');
-    if (!o) { toast('First let SpokeHalo find you, or tap the map to set your start.'); return; }
+    if (!o) { toast('First let VoltYonder find you, or tap the map to set your start.'); return; }
     const tok = ++tripTok;
     trip = { dest, o, loading: true };
     destMark.setLatLng(LL(dest)).addTo(map);
@@ -551,7 +553,7 @@
       update();
       fitTrip();
     } catch (err) {
-      console.warn('SpokeHalo: route failed', err);
+      console.warn('VoltYonder: route failed', err);
       if (tok !== tripTok) return;
       trip = { dest, o, error: true };
       renderTrip();
@@ -859,7 +861,7 @@
   });
   $('#changeVeh').addEventListener('click', () => { setDlg.close(); openSetup('type'); });
   $('#resetAll').addEventListener('click', () => {
-    if (!confirm('Reset SpokeHalo? This forgets your vehicle and settings on this device.')) return;
+    if (!confirm('Reset VoltYonder? This forgets your vehicle and settings on this device.')) return;
     try { localStorage.removeItem(KEY); } catch { /* nothing saved */ }
     location.reload();
   });

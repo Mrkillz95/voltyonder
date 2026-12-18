@@ -1,4 +1,4 @@
-// SpokeHalo vehicle list.
+// VoltYonder vehicle list.
 // Specs are rounded from makers' listings; riders can edit any figure in the app.
 // Fields: volts, wh (battery watt-hours), w (rated motor watts, all motors), mph (top speed),
 // lb (vehicle weight), mi (maker's claimed range), wheel (inches),

@@ -1,4 +1,4 @@
-// SpokeHalo range model: how much battery a ride takes, from physics.
+// VoltYonder range model: how much battery a ride takes, from physics.
 // Rolling resistance + air drag + climbing, through motor efficiency, with regen on descents,
 // pedal help on e-bikes, cold-battery loss, battery age and a reserve.
 (function () {
@@ -209,5 +209,5 @@
     return (deg(Math.atan2(y, x)) + 360) % 360;
   }
 
-  window.SHModel = { MODES, AGE, DETOUR, MI, profile, segWh, ring, flatRing, trip, dest, dist, bearing };
+  window.VYModel = { MODES, AGE, DETOUR, MI, profile, segWh, ring, flatRing, trip, dest, dist, bearing };
 })();
