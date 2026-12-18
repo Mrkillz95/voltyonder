@@ -794,7 +794,7 @@
     for (const v of list) {
       if (v.brand !== brand) { brand = v.brand; html += `<h3>${esc(groupName(brand))}</h3>`; }
       const est = (v.flags || '').includes('e');
-      const bits = [`${v.wh} Wh${est ? ' (estimated)' : ''}`, `${v.mph} mph`, v.mi ? `${v.mi} mi claimed` : ''].filter(Boolean).join(' · ');
+      const bits = [`${v.wh} Wh`, `${v.mph} mph`, v.mi ? `${v.mi} mi claimed` : '', est ? 'some specs estimated' : ''].filter(Boolean).join(' · ');
       html += `<button type="button" data-pick="${esc(v.id)}" aria-current="${v.id === S.vehicleId}"><b>${esc(v.model)}</b><small>${bits}</small></button>`;
     }
     $('#pickList').innerHTML = html;
