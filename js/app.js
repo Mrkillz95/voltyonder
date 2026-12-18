@@ -57,7 +57,7 @@
   // ---------- saved settings (this device only)
   const KEY = 'voltyonder.v1';
   const OLD_KEYS = ['spokehalo.v1', 'voltrange.v1']; // the app's earlier names
-  const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med' }, map: 'street' };
+  const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med', moto: 'normal' }, map: 'street' };
   const S = load();
   function load() {
     try {
@@ -84,7 +84,7 @@
   const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const NICK = {
     'Segway-Ninebot': 'segway ninebot kickscooter', Xiaomi: 'mi', Dualtron: 'minimotors',
-    'Rad Power Bikes': 'rad radpower', 'Pure Electric': 'pure', Rental: 'lime bird voi tier dott spin veo shared',
+    'Rad Power Bikes': 'rad radpower', 'Sur-Ron': 'surron sur ron',  'Pure Electric': 'pure', Rental: 'lime bird voi tier dott spin veo shared',
     Generic: 'generic other unknown battery', Specialized: 'spesh', 'Riese & Müller': 'riese muller',
   };
   for (const v of VEHICLES) {
@@ -364,7 +364,7 @@
     $('#vehSpecs').textContent = v
       ? [['Generic', 'Rental', ''].includes(v.brand) ? '' : v.brand, `${Math.round(v.wh)} Wh`, `${v.mph} mph top`].filter(Boolean).join(' · ')
       : 'Scooter or e-bike';
-    $('#modeLbl').textContent = v?.type === 'ebike' ? 'Pedal assist' : 'Speed mode';
+    $('#modeLbl').textContent = !v ? 'Speed mode' : M.isMoto(v) ? 'Ride mode' : v.type === 'ebike' ? 'Pedal assist' : 'Speed mode';
     renderModes();
   }
 
@@ -372,14 +372,14 @@
     const v = vehicle();
     const box = $('#modes');
     if (!v) { box.innerHTML = ''; return; }
-    const modes = M.MODES[v.type];
-    const cur = modes.some(m => m.id === S.mode[v.type]) ? S.mode[v.type] : modes[1].id;
+    const modes = M.modesFor(v), k = M.modeKey(v);
+    const cur = modes.some(m => m.id === S.mode[k]) ? S.mode[k] : modes[1].id;
     box.innerHTML = modes.map(m => `<button type="button" role="radio" data-mode="${m.id}" aria-checked="${m.id === cur}" tabindex="${m.id === cur ? 0 : -1}">${m.label}</button>`).join('');
   }
 
   function pickMode(id) {
     const v = vehicle();
-    S.mode[v.type] = id;
+    S.mode[M.modeKey(v)] = id;
     save();
     renderModes();
     $(`[data-mode="${id}"]`)?.focus();
@@ -393,8 +393,8 @@
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
-    const modes = M.MODES[vehicle().type];
-    const i = modes.findIndex(m => m.id === S.mode[vehicle().type]);
+    const modes = M.modesFor(vehicle());
+    const i = modes.findIndex(m => m.id === S.mode[M.modeKey(vehicle())]);
     pickMode(modes[(i + step + modes.length) % modes.length].id);
   });
 
@@ -671,7 +671,7 @@
     }
     const steep = Math.round(r.maxUp * 100);
     if (r.maxUp > p.maxGrade * 0.85) {
-      lines.push(['warn', `Steepest climb is about ${steep}%, near the limit for your ${v.type === 'ebike' ? 'e-bike' : 'scooter'} (about ${Math.round(p.maxGrade * 100)}%). Expect to slow right down${v.type === 'ebike' ? ' and pedal hard' : ', or walk it'}.`]);
+      lines.push(['warn', `Steepest climb is about ${steep}%, near the limit for your ${M.isMoto(v) ? 'bike' : v.type === 'ebike' ? 'e-bike' : 'scooter'} (about ${Math.round(p.maxGrade * 100)}%). Expect to slow right down${M.isMoto(v) ? '' : v.type === 'ebike' ? ' and pedal hard' : ', or walk it'}.`]);
     } else if (steep >= 6) {
       lines.push(['', `Steepest climb is about ${steep}%.`]);
     }

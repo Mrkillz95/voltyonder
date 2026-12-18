@@ -21,7 +21,17 @@
       { id: 'high', label: 'High', speed: v => Math.min(v.mph, 22), share: 0.75 },
       { id: 'throttle', label: 'Throttle', speed: v => Math.min(v.mph, 20), share: 1 },
     ],
+    // Electric dirt bikes (flag x, e.g. Sur-Ron): no pedals, ridden well below their top speed.
+    moto: [
+      { id: 'eco', label: 'Eco', speed: v => Math.min(v.mph, Math.max(15, v.mph * 0.45)) },
+      { id: 'normal', label: 'Normal', speed: v => v.mph * 0.62 },
+      { id: 'sport', label: 'Sport', speed: v => v.mph * 0.8 },
+    ],
   };
+  const isMoto = v => (v.flags || '').includes('x');
+  // Which mode set a vehicle uses, and the settings key its chosen mode is saved under.
+  const modeKey = v => isMoto(v) ? 'moto' : v.type;
+  const modesFor = v => MODES[modeKey(v)];
 
   function coldFactor(tempC) {
     if (tempC >= 20) return 1;
@@ -31,19 +41,21 @@
 
   // Everything the energy maths needs for one vehicle, rider and set of conditions.
   function profile(v, s, wx) {
-    const modes = MODES[v.type];
-    const mode = modes.find(m => m.id === s.mode[v.type]) || modes[1];
+    const modes = modesFor(v);
+    const mode = modes.find(m => m.id === s.mode?.[modeKey(v)]) || modes[1];
     const speedMph = mode.speed(v);
-    const ebike = v.type === 'ebike';
+    const moto = isMoto(v);
+    const ebike = v.type === 'ebike' && !moto;
     const flags = v.flags || '';
     const p = {
       v, mode, speedMph,
       vms: speedMph * MPH,
       massKg: (s.riderLb + s.cargoLb + v.lb) * LB,
-      crr: ebike ? (flags.includes('f') ? 0.013 : 0.009)
+      // Knobby dirt-bike tyres roll harder; an upright rider on a dirt bike catches more air.
+      crr: moto ? 0.02 : ebike ? (flags.includes('f') ? 0.013 : 0.009)
         : v.wheel <= 8.5 ? 0.016 : v.wheel <= 10 ? 0.013 : 0.011,
-      cda: 0.6,
-      eta: ebike ? (flags.includes('m') ? 0.78 : 0.72) : 0.74,
+      cda: moto ? 0.8 : 0.6,
+      eta: moto ? 0.85 : ebike ? (flags.includes('m') ? 0.78 : 0.72) : 0.74,
       share: mode.share ?? 1,
       regen: flags.includes('r') ? 0.12 : 0,
       idleW: 6,
@@ -211,5 +223,5 @@
     return (deg(Math.atan2(y, x)) + 360) % 360;
   }
 
-  window.VYModel = { MODES, AGE, DETOUR, MI, profile, segWh, ring, flatRing, trip, dest, dist, bearing };
+  window.VYModel = { MODES, AGE, DETOUR, MI, isMoto, modeKey, modesFor, profile, segWh, ring, flatRing, trip, dest, dist, bearing };
 })();
