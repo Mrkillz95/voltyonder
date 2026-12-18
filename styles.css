@@ -445,3 +445,17 @@ details p { margin: 6px 0; }
 #alertBar.warn { background: #b45309; }
 #alertBar.bad { background: #c81e1e; }
 #alertBar button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .22); color: #fff; font-weight: 700; }
+
+/* ---------- ride icons and photos ---------- */
+svg.vic { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; color: var(--accent); }
+.vehicon { display: grid; place-items: center; width: 46px; height: 40px; }
+.vehicon .vic { width: 46px; height: 30px; }
+.vehicon img.vphoto, .picklist img.vphoto { width: 40px; height: 40px; justify-self: center; }
+#photoNote .link { margin: 0 0 0 4px; padding: 0; }
+img.vphoto { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); background: var(--panel); }
+.picklist button:is([data-pick], [data-garage]) { grid-template-columns: 44px minmax(0, 1fr); align-items: center; column-gap: 10px; }
+.picklist button:is([data-pick], [data-garage]) > span { display: grid; gap: 1px; min-width: 0; }
+.picklist .vic { width: 44px; height: 28px; }
+.garage button { display: inline-flex; align-items: center; gap: 6px; }
+.garage .vic.sm { width: 26px; height: 17px; }
+.garage img.vphoto.sm { width: 22px; height: 22px; border-width: 1px; }

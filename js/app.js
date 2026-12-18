@@ -124,6 +124,34 @@
   const AKA = { Surron: 'Surron (Sur-Ron)' };
   const groupName = b => b === 'Generic' ? 'Not listed? Pick by battery size' : b === 'Rental' ? 'Rental and shared' : AKA[b] || b;
 
+  // ---------- ride icons and the rider's own photo
+  // Which drawing (see the <symbol>s in index.html) suits a vehicle, from its specs and name.
+  function iconFor(v) {
+    if (!v) return 'scooter';
+    const n = ` ${v.brand} ${v.model} `.toLowerCase(), f = v.flags || '';
+    if (v.type === 'scooter') {
+      if (/kid|youth|junior|pocket|zing|\be[1-3]00\b|toddler/.test(n) || (v.wh < 150 && v.mph <= 12)) return 'scooter-kids';
+      return v.mph >= 28 || v.w >= 1200 ? 'scooter-perf' : 'scooter';
+    }
+    if (/dirt rocket|mcgrath|rambler|hyper bee|stacyc|\bsx-e|\b[ms]x\d{3}\b/.test(n)) return 'moto-kids';
+    if (f.includes('x')) return v.wh < 700 || /kid|youth|mini|arc-i|spark|pit/.test(n) ? 'moto-kids' : 'moto';
+    if (/(^|[^a-z])e?-?trike|\btriker\b|triketan|tricycle/.test(n)) return 'trike';
+    if (/cargo|wagon|\bgsd\b|\bhsd\b|fetch\+|packster|load|longtail|long tail|babboe|urban arrow|abound|radrunner|pakyak|quick haul|orox|\bmule\b/.test(n)) return 'cargo';
+    if (/super73|juiced|ariel rider|scrambler|moped|\bcafe\b|hyperscorpion|riprunner|ripracer|\bict\b|villain|stage2|sondors metacycle/.test(n)) return 'moped';
+    if (/fold|brompton|gocycle|sinch|\bxp\b|xp \d|xp lite|vektron|\bbyb\b|\bcgo\b|expand|fiido (d|x)/.test(n)) return 'fold';
+    if (f.includes('f')) return 'fat';
+    if (/\brail\b|powerfly|fuel exe|levo|kenevo|trance|reign|\bstance|\bstrike\b|stereo|heckler|moterra|habit|\bmtb\b|mountain|allmtn|alltrail|nduro|sduro|\bwild\b|\brise\b|\bjam|one-sixty|enduro|marlin\+|talon e/.test(n)) return 'mtb';
+    if (/domane|creo|\broad\b|topstone|checkpoint|gravel|synapse|vado sl|e-road|\bgrade\b/.test(n)) return 'road';
+    if (/step|low ?step|mid ?step|\bst\b|stagger|thru|townie|\bcomo\b|lafree|amiti|embolden|dutch|city/.test(n)) return 'step';
+    return 'ebike';
+  }
+  const iconHtml = (v, cls = 'vic') => `<svg class="${cls}" viewBox="0 0 64 40" aria-hidden="true"><use href="#ic-${iconFor(v)}"/></svg>`;
+  const PHOTO_KEY = 'voltyonder.photos.v1';
+  const photos = (() => { try { return JSON.parse(localStorage.getItem(PHOTO_KEY) || '{}'); } catch { return {}; } })();
+  const photoOf = v => (v && photos[calKey(v)]) || '';
+  // The rider's own photo if they added one, otherwise the drawing.
+  const avatar = (v, cls = 'vic') => photoOf(v) ? `<img class="${cls} vphoto" src="${esc(photoOf(v))}" alt="">` : iconHtml(v, cls);
+
   // ---------- map
   const map = L.map('map', { worldCopyJump: true }).setView([39.8, -98.6], 4);
   map.zoomControl.setPosition('topright');
@@ -406,7 +434,7 @@
 
   function renderVehicle() {
     const v = vehicle();
-    $('#vehIcon').innerHTML = ICON[v?.type || 'scooter'];
+    $('#vehIcon').innerHTML = avatar(v);
     $('#vehName').textContent = v ? v.model : 'Pick your ride';
     $('#vehSpecs').textContent = v
       ? [['Generic', 'Rental', ''].includes(v.brand) ? '' : v.brand, `${Math.round(v.wh)} Wh`, `${v.mph} mph top`].filter(Boolean).join(' · ')
@@ -893,7 +921,7 @@
       if (v.brand !== brand) { brand = v.brand; html += `<h3>${esc(groupName(brand))}</h3>`; }
       const est = (v.flags || '').includes('e');
       const bits = [`${v.wh} Wh`, `${v.mph} mph`, v.mi ? `${v.mi} mi claimed` : '', est ? 'some specs estimated' : ''].filter(Boolean).join(' · ');
-      html += `<button type="button" data-pick="${esc(v.id)}" aria-current="${v.id === S.vehicleId}"><b>${esc(v.model)}</b><small>${bits}</small></button>`;
+      html += `<button type="button" data-pick="${esc(v.id)}" aria-current="${v.id === S.vehicleId}">${avatar(v)}<span><b>${esc(v.model)}</b><small>${bits}</small></span></button>`;
     }
     $('#pickList').innerHTML = html;
   }
@@ -994,6 +1022,7 @@
     $('#setAge').value = S.age;
     $('#setMap').value = S.map;
     $('#setWeather').checked = S.weather;
+    photoUI();
     const v = vehicle(), src = $('#specSrc');
     let host = '';
     try { host = v?.src ? new URL(v.src).hostname.replace(/^www\./, '') : ''; } catch { /* not a URL */ }
@@ -1023,6 +1052,42 @@
     if (S.weather) loadWeather(origin());
     update();
   });
+  function photoUI() {
+    const has = !!photoOf(vehicle());
+    $('#photoBtn').textContent = has ? 'Change photo' : 'Add a photo of your ride';
+    $('#photoNote').hidden = !has;
+  }
+  function keepPhotos() {
+    try { localStorage.setItem(PHOTO_KEY, JSON.stringify(photos)); return true; } catch { toast('Not enough space on this device for the photo.'); return false; }
+  }
+  $('#photoBtn').addEventListener('click', () => $('#photoIn').click());
+  $('#photoIn').addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const v = vehicle();
+    if (!file || !v) return;
+    try {
+      // Shrink to a small square on this device; nothing is uploaded.
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+      const side = Math.min(img.naturalWidth, img.naturalHeight), size = 192;
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      photos[calKey(v)] = c.toDataURL('image/jpeg', 0.82);
+      if (keepPhotos()) { renderVehicle(); photoUI(); toast('Photo added'); }
+    } catch {
+      toast('Couldn’t use that photo. Try a JPEG or PNG.');
+    }
+  });
+  $('#photoDel').addEventListener('click', () => {
+    delete photos[calKey(vehicle())];
+    keepPhotos();
+    renderVehicle();
+    photoUI();
+  });
+
   $('#editSpecs').addEventListener('click', () => {
     pickType = vehicle()?.type || 'scooter';
     setDlg.close();
@@ -1081,7 +1146,7 @@
 
   // ---------- what js/plus.js builds on
   window.VY = {
-    S, save, M, CFG, L, map, $, esc, mi, ft, pct, hm, clamp, LL, FT, MI, ICON, wide,
+    S, save, M, CFG, L, map, $, esc, mi, ft, pct, hm, clamp, LL, FT, MI, ICON, wide, iconFor, avatar,
     vehicle, vname, calKey, plusOn, prof, origin, on, emit, getJSON, elevations, smooth, resample,
     update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH,
     gps: () => gps, manualStart: () => manual, trip: () => trip, liveWx: () => wx,

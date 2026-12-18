@@ -29,7 +29,7 @@ Plus features live in `js/plus.js` and run entirely on the rider's device (saved
 1. Create a Stripe or Lemon Squeezy account (you must be 18+) and a $4.99/month and $34.99/year product.
 2. Put its checkout link in `CFG.plus.checkoutUrl` and set `mode: 'paid'`.
 3. Add a license check so only paying riders unlock Plus: Lemon Squeezy's license-key API can be called straight from the page, or Stripe needs a small server (for example a Cloudflare Worker) that confirms the subscription. Without this step anyone could still unlock Plus.
-4. Before charging, move the map, routing, elevation and weather services to paid plans (see Data sources).
+4. Before charging, swap the services marked "no paid apps" below for the free ones listed next to them. VoltYonder only uses free services.
 
 ## How the range is worked out
 
@@ -45,17 +45,17 @@ Example: a Phantomgogo Phantom A10 with a 165 lb rider on flat ground at 68°F g
 
 ## Data sources
 
-All free and keyless, set in one `CFG` block at the top of `js/app.js`:
+VoltYonder uses **only free services**: no accounts, no keys, no bills. They're set in one `CFG` block at the top of `js/app.js`.
 
-| What | Service | Free-tier note |
-|---|---|---|
-| Map tiles | OpenStreetMap, OpenTopoMap, CyclOSM, CARTO | Light use only; a commercial app needs a paid tile provider (e.g. MapTiler, Stadia, Thunderforest) |
-| Bike routes | FOSSGIS OSRM (routing.openstreetmap.de) | Community server, not for commercial apps; paid options: GraphHopper, Mapbox, OpenRouteService |
-| Elevation | Open-Meteo (Copernicus DEM) | Free for non-commercial use, 600 points/minute and 10,000/day per user |
-| Weather | Open-Meteo | Free for non-commercial use |
-| Place search | Photon by komoot | Fair use |
+| What | Service now | Its terms | Free swap if Plus ever charges money |
+|---|---|---|---|
+| Map tiles | OpenStreetMap, OpenTopoMap, CyclOSM, CARTO | Light use, with credit | OpenFreeMap (free, no limits, paid apps allowed) |
+| Bike routes | FOSSGIS OSRM (routing.openstreetmap.de) | Community server, no paid apps | Run the free, open-source OSRM or BRouter yourself |
+| Elevation | Open-Meteo, backup Open-Elevation | Open-Meteo: no paid apps; about 10,000 points a day per connection | AWS Terrain Tiles (free open data, no limits, paid apps allowed) |
+| Weather | Open-Meteo | No paid apps | MET Norway (free, with credit) or the US National Weather Service |
+| Place search | Photon by komoot | Fair use | Same |
 
-Before charging for VoltYonder (the planned Plus subscription), switch these to commercial plans.
+While Plus is free (beta), everything above is within its terms.
 
 ### Vehicle specs
 

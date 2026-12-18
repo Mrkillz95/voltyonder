@@ -80,7 +80,7 @@
       const v = gVehicle(g);
       if (!v) return '';
       const cur = gKey(g) === V.calKey(V.vehicle()) || (g.vehicleId === S.vehicleId && g.vehicleId !== 'custom');
-      return `<button type="button" data-garage="${i}" aria-current="${cur}"><b>${esc(V.vname(v))}</b><small>${v.wh} Wh · ${v.mph} mph${cur ? ' · riding now' : ''}</small></button>`;
+      return `<button type="button" data-garage="${i}" aria-current="${cur}">${V.avatar(v)}<span><b>${esc(V.vname(v))}</b><small>${v.wh} Wh · ${v.mph} mph${cur ? ' · riding now' : ''}</small></span></button>`;
     }).join('');
   });
   function useGarage(i) {
@@ -535,7 +535,7 @@
     if (S.garage.length > 1) {
       h += '<div class="garage"><small>Garage</small>' + S.garage.map((g, i) => {
         const gv = gVehicle(g);
-        return gv ? `<button type="button" data-act="garage" data-i="${i}" aria-pressed="${gKey(g) === key || g.vehicleId === S.vehicleId && g.vehicleId !== 'custom'}">${esc(gv.model)}</button>` : '';
+        return gv ? `<button type="button" data-act="garage" data-i="${i}" aria-pressed="${gKey(g) === key || g.vehicleId === S.vehicleId && g.vehicleId !== 'custom'}">${V.avatar(gv, 'vic sm')}${esc(gv.model)}</button>` : '';
       }).join('') + '</div>';
     }
     h += commuteHtml(p);

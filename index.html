@@ -20,6 +20,23 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<!-- Ride icons (64 x 40 line drawings), shown with <use href="#ic-..."> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ic-scooter" viewBox="0 0 64 40"><circle cx="12" cy="32" r="6"/><circle cx="52" cy="32" r="6"/><path d="M14 30h30l5-10M52 32 46 6M40 6h12"/></symbol>
+  <symbol id="ic-scooter-perf" viewBox="0 0 64 40"><circle cx="12" cy="30" r="7.5" stroke-width="4"/><circle cx="52" cy="30" r="7.5" stroke-width="4"/><path d="M16 24h28v5H16zM44 24l4-8M52 30 46 5M37 5h18M10 23l6 1"/></symbol>
+  <symbol id="ic-scooter-kids" viewBox="0 0 64 40"><circle cx="16" cy="34" r="4.5"/><circle cx="46" cy="34" r="4.5"/><path d="M18 32h20l3-6M46 34 42 16M36 16h11"/></symbol>
+  <symbol id="ic-ebike" viewBox="0 0 64 40"><circle cx="13" cy="27" r="9"/><circle cx="51" cy="27" r="9"/><path d="M13 27 24 12l7 15zM24 12h18L31 27M42 12l9 15M42 12l-2-6h5M20 10h8"/></symbol>
+  <symbol id="ic-step" viewBox="0 0 64 40"><circle cx="13" cy="27" r="9"/><circle cx="51" cy="27" r="9"/><path d="M13 27h17M13 27l9-15M30 27 22 11M42 12c-4 8-8 13-12 15M42 12l9 15M42 12l-2-6h5M18 10h8"/></symbol>
+  <symbol id="ic-fat" viewBox="0 0 64 40"><circle cx="13" cy="27" r="8" stroke-width="5.5"/><circle cx="51" cy="27" r="8" stroke-width="5.5"/><path d="M13 27 24 12l7 15zM24 12h18L31 27M42 12l9 15M42 12l-2-6h5M20 10h8"/></symbol>
+  <symbol id="ic-fold" viewBox="0 0 64 40"><circle cx="15" cy="31" r="6.5"/><circle cx="49" cy="31" r="6.5"/><path d="M15 31l13-7h14l7 7M42 24 40 8M36 8h9M28 24l-3-13M21 11h9"/></symbol>
+  <symbol id="ic-cargo" viewBox="0 0 64 40"><circle cx="11" cy="29" r="8"/><circle cx="53" cy="29" r="8"/><path d="M4 18h23M11 29l4-11M11 29h22l-9-15h16M33 29l7-15M40 14l13 15M40 14l-2-6h5M21 12h7"/></symbol>
+  <symbol id="ic-mtb" viewBox="0 0 64 40"><circle cx="13" cy="27" r="9" stroke-width="4"/><circle cx="51" cy="27" r="9" stroke-width="4"/><path d="M13 27l10-9 8 9M23 18 29 10h13L31 27M42 10l9 17M42 10l-2-5h6M24 8h8M22 21l4 3"/></symbol>
+  <symbol id="ic-road" viewBox="0 0 64 40"><circle cx="13" cy="27" r="9.5" stroke-width="2.5"/><circle cx="51" cy="27" r="9.5" stroke-width="2.5"/><path d="M13 27 24 11l7 16zM24 11h19L31 27M43 11l8 16M43 11l3-3 2 3M20 9h8"/></symbol>
+  <symbol id="ic-moped" viewBox="0 0 64 40"><circle cx="13" cy="28" r="8.5" stroke-width="4"/><circle cx="51" cy="28" r="8.5" stroke-width="4"/><path d="M17 11h20M13 28l9-14M24 15h12v9H24zM24 24l-2 4h11M40 10l11 18M40 10l-3-5h7"/></symbol>
+  <symbol id="ic-moto" viewBox="0 0 64 40"><circle cx="12" cy="29" r="9" stroke-dasharray="3 2.2"/><circle cx="52" cy="29" r="9" stroke-dasharray="3 2.2"/><path d="M19 13h15l6-3M12 29l11-11h10M24 19h10v7H24zM46 9l6 20M46 9l-5-4h8M44 13h9M34 22l-4 7"/></symbol>
+  <symbol id="ic-moto-kids" viewBox="0 0 64 40"><circle cx="16" cy="31" r="6.5" stroke-dasharray="2.5 2"/><circle cx="48" cy="31" r="6.5" stroke-dasharray="2.5 2"/><path d="M22 18h11l4-2M16 31l8-9h8M25 22h8v5h-8zM43 14l5 17M43 14l-4-3h7"/></symbol>
+  <symbol id="ic-trike" viewBox="0 0 64 40"><circle cx="20" cy="26" r="7.5" opacity=".4"/><circle cx="11" cy="29" r="8"/><circle cx="52" cy="29" r="8"/><path d="M3 13h16v7H3zM11 29h18M11 29l9-15M29 29 21 13M43 13c-4 8-9 13-14 16M43 13l9 16M43 13l-2-6h5M19 12h7"/></symbol>
+</svg>
 
 <header id="top">
   <a class="logo" href="./" aria-label="VoltYonder home">
@@ -179,11 +196,14 @@
     <label class="check"><input id="alVibrate" type="checkbox"> Vibrate for alerts</label>
   </div>
   <div class="btnrow">
+    <button type="button" id="photoBtn">Add a photo of your ride</button>
     <button type="button" id="editSpecs">Edit vehicle specs</button>
     <button type="button" id="changeVeh">Change vehicle</button>
     <button type="button" data-act="plus">VoltYonder Plus</button>
     <button type="button" id="install" class="primary" hidden>Install app</button>
   </div>
+  <input id="photoIn" type="file" accept="image/*" hidden>
+  <p id="photoNote" class="hint" hidden>Your photo stays on this device. <button type="button" id="photoDel" class="link danger">Remove photo</button></p>
   <p id="specSrc" class="hint" hidden></p>
   <p id="iosHint" class="hint" hidden>To install on iPhone: tap Share, then Add to Home Screen.</p>
   <details>
