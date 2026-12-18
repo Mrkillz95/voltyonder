@@ -459,3 +459,6 @@ img.vphoto { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; b
 .garage button { display: inline-flex; align-items: center; gap: 6px; }
 .garage .vic.sm { width: 26px; height: 17px; }
 .garage img.vphoto.sm { width: 22px; height: 22px; border-width: 1px; }
+
+/* Dark map: the street map's colours flipped, so it needs no extra map service */
+.tiles-dark { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.88) saturate(.55); }

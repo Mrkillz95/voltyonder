@@ -8,19 +8,19 @@
     tiles: {
       street: { label: 'Street map', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       hills: { label: 'Hills map', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, attr: '&copy; OpenStreetMap, SRTM | &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)' },
-      bike: { label: 'Bike-lane map', url: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 19, attr: '&copy; OpenStreetMap | <a href="https://www.cyclosm.org">CyclOSM</a>' },
-      dark: { label: 'Dark map', url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', max: 19, sub: 'abcd', attr: '&copy; OpenStreetMap &copy; <a href="https://carto.com/attributions">CARTO</a>' },
+      // The dark map is the street map with its colours flipped on this device (no extra service).
+      dark: { label: 'Dark map', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, cls: 'tiles-dark', attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
     },
     route: (a, b, alts) => `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${a.lon.toFixed(6)},${a.lat.toFixed(6)};${b.lon.toFixed(6)},${b.lat.toFixed(6)}?overview=full&geometries=geojson${alts ? '&alternatives=3' : ''}`,
-    elevation: pts => `https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p => p.lat.toFixed(5)).join(',')}&longitude=${pts.map(p => p.lon.toFixed(5)).join(',')}`,
-    elevationBackup: pts => `https://api.open-elevation.com/api/v1/lookup?locations=${pts.map(p => p.lat.toFixed(5) + ',' + p.lon.toFixed(5)).join('|')}`,
-    weather: p => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&current=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&temperature_unit=fahrenheit`,
-    forecast: p => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&temperature_unit=fahrenheit&forecast_days=7&timezone=auto`,
-    // Public OpenStreetMap search servers; tried in turn because they're often busy.
+    // Hill data: AWS Terrain Tiles, free open data (paid apps allowed, no daily limit). Each PNG tile
+    // stores the height of every pixel in its colours.
+    terrain: (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`,
+    // Weather: MET Norway (free, paid apps allowed, credit required). One call covers now and the next ~9 days.
+    weather: p => `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}`,
+    // OpenStreetMap search (Overpass) servers run by Private.coffee: free, paid apps allowed. Tried in turn.
     overpass: [
-      q => `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`,
+      q => `https://overpass.private.coffee/api/interpreter?data=${encodeURIComponent(q)}`,
       q => `https://overpass.kumi.systems/api/interpreter?data=${encodeURIComponent(q)}`,
-      q => `https://maps.mail.ru/osm/tools/overpass/api/interpreter?data=${encodeURIComponent(q)}`,
     ],
     // VoltYonder Plus. mode 'beta' = free to switch on; 'paid' = the Upgrade button opens checkoutUrl
     // (a Stripe Payment Link or Lemon Squeezy checkout) and unlocking needs a license check (see README).
@@ -160,7 +160,7 @@
     const key = CFG.tiles[name] ? name : 'street';
     const t = CFG.tiles[key];
     if (base) map.removeLayer(base);
-    base = L.tileLayer(t.url, { maxZoom: t.max, subdomains: t.sub || 'abc', attribution: t.attr }).addTo(map);
+    base = L.tileLayer(t.url, { maxZoom: t.max, subdomains: t.sub || 'abc', attribution: t.attr, className: t.cls || '' }).addTo(map);
     document.body.classList.toggle('map-dark', key === 'dark');
     S.map = key;
     save();
@@ -241,61 +241,76 @@
   }
 
   // ---------- outside data
-  // Elevation is looked up on a ~100 m grid (the data's own resolution), each spot only once,
-  // which keeps us well inside the free service's per-minute limit.
-  // Hill data is remembered on this device, so the same spots are never looked up twice.
-  const ELEV_KEY = 'voltyonder.elev.v1';
-  const elevCache = new Map();
-  try { for (const [k, v] of JSON.parse(localStorage.getItem(ELEV_KEY) || '[]')) elevCache.set(k, v); } catch { /* none saved */ }
-  let elevSaveT = 0;
-  function keepElev() {
-    clearTimeout(elevSaveT);
-    elevSaveT = setTimeout(() => {
-      try { localStorage.setItem(ELEV_KEY, JSON.stringify([...elevCache].slice(-20000))); } catch { /* storage full */ }
-    }, 2000);
-  }
-  const ekey = p => p.lat.toFixed(3) + ',' + p.lon.toFixed(3);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  try { localStorage.removeItem('voltyonder.elev.v1'); } catch { /* old hill cache, no longer used */ }
 
-  // Hill-data services, tried in turn. One that's busy or over its limit is left alone for a while.
-  const ELEV_SOURCES = [
-    { name: 'open-meteo', url: CFG.elevation, read: r => r.elevation },
-    { name: 'open-elevation', url: CFG.elevationBackup, read: r => r.results?.map(x => x.elevation) },
-  ];
-  const elevBusyUntil = {};
-  async function elevBatch(keys) {
-    const pts = keys.map(k => { const [lat, lon] = k.split(',').map(Number); return { lat, lon }; });
-    let lastErr = null;
-    for (const src of ELEV_SOURCES) {
-      if (Date.now() < (elevBusyUntil[src.name] || 0)) continue;
-      try {
-        const vals = src.read(await getJSON(src.url(pts), null, 15000));
-        if (!Array.isArray(vals) || vals.length !== keys.length) throw new Error('No elevation data');
-        keys.forEach((k, j) => { if (Number.isFinite(vals[j])) elevCache.set(k, vals[j]); });
-        keepElev();
-        return;
-      } catch (err) {
-        lastErr = err;
-        elevBusyUntil[src.name] = Date.now() + (err.status === 429 ? Math.max(err.retryAfter || 0, 300) : 60) * 1000;
-      }
-    }
-    throw lastErr || new Error('Hill data is busy');
+  // Heights come from terrain tiles: 256 x 256 pixel squares of the map whose colours encode height.
+  // A zoom level is picked so one lookup needs at most a dozen tiles; tiles are kept in memory.
+  const TILE = 256, MAX_TILES = 12, tiles = new Map();
+  function tileXY(p, z) {
+    const n = 2 ** z, s = Math.sin(clamp(p.lat, -85, 85) * Math.PI / 180);
+    return [(p.lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
   }
-
+  function pickZoom(pts) {
+    for (let z = 13; z > 5; z--) {
+      const seen = new Set(pts.map(p => tileXY(p, z).map(Math.floor).join('/')));
+      if (seen.size <= MAX_TILES) return z;
+    }
+    return 5;
+  }
+  function loadTile(key) {
+    if (tiles.has(key)) {
+      const t = tiles.get(key);
+      tiles.delete(key);
+      tiles.set(key, t); // most recently used last
+      return t;
+    }
+    const t = (async () => {
+      const [z, x, y] = key.split('/');
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+      try {
+        const r = await fetch(CFG.terrain(z, x, y), { signal: ctl.signal });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(TILE, TILE) : Object.assign(document.createElement('canvas'), { width: TILE, height: TILE });
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0);
+        const px = g.getImageData(0, 0, TILE, TILE).data, h = new Float32Array(TILE * TILE);
+        // The tiles include sea-floor depths; treat water as roughly sea level (dry land below -10 m is very rare).
+        for (let i = 0; i < h.length; i++) h[i] = Math.max(-10, px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768);
+        return h;
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    t.catch(() => tiles.delete(key));
+    tiles.set(key, t);
+    while (tiles.size > 48) tiles.delete(tiles.keys().next().value);
+    return t;
+  }
+  // Height in metres at each point (smoothly blended between pixels).
   async function elevations(pts) {
-    const keys = pts.map(ekey);
-    const need = [...new Set(keys.filter(k => !elevCache.has(k)))];
-    const chunks = [];
-    for (let i = 0; i < need.length; i += 100) chunks.push(need.slice(i, i + 100));
-    await Promise.all(chunks.map(elevBatch));
-    const out = keys.map(k => elevCache.get(k) ?? null);
-    const first = out.find(x => x != null) ?? 0;
+    const z = pickZoom(pts);
+    const at = pts.map(p => { const [x, y] = tileXY(p, z); return { x, y, key: `${z}/${Math.floor(x)}/${Math.floor(y)}` }; });
+    const keys = [...new Set(at.map(a => a.key))];
+    const got = await Promise.allSettled(keys.map(loadTile));
+    const data = new Map(keys.map((k, i) => [k, got[i].status === 'fulfilled' ? got[i].value : null]));
+    if (![...data.values()].some(Boolean)) throw new Error('Hill data unavailable');
+    const out = at.map(({ x, y, key }) => {
+      const h = data.get(key);
+      if (!h) return null;
+      const fx = clamp((x - Math.floor(x)) * TILE - 0.5, 0, TILE - 1.001), fy = clamp((y - Math.floor(y)) * TILE - 0.5, 0, TILE - 1.001);
+      const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+      const a = h[j * TILE + i], b = h[j * TILE + i + 1], c = h[(j + 1) * TILE + i], d = h[(j + 1) * TILE + i + 1];
+      return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    });
+    const first = out.find(e => e != null) ?? 0;
     for (let i = 0; i < out.length; i++) if (out[i] == null) out[i] = i ? out[i - 1] : first;
     return out;
   }
 
-  // The elevation data is a surface model (it includes buildings and trees), so average it
-  // over ~150 m each way to keep real hills and drop the bumps.
+  // Terrain data has some pixel-to-pixel noise, so average it over ~150 m each way
+  // to keep real hills and drop the bumps.
   function smooth(pts, el, radius = 150) {
     return el.map((_, i) => {
       let sum = 0, wsum = 0;
@@ -311,14 +326,34 @@
     });
   }
 
+  // Forecast for a spot: hourly for ~2½ days, then every 6 hours. Kept for 30 minutes.
+  let fc = null;
+  async function forecastAt(o) {
+    if (fc && Date.now() - fc.t < 30 * 60e3 && M.dist(fc.at, o) < 5000) return fc;
+    const r = await getJSON(CFG.weather(o));
+    const series = (r.properties?.timeseries || []).map(e => {
+      const d = e.data?.instant?.details || {};
+      return { t: Date.parse(e.time), tempC: d.air_temperature, windMph: d.wind_speed * 2.23694, windDir: d.wind_from_direction };
+    }).filter(e => Number.isFinite(e.tempC) && Number.isFinite(e.windMph));
+    if (!series.length) throw new Error('No forecast');
+    fc = { at: o, t: Date.now(), series };
+    return fc;
+  }
+  // The forecast nearest a time (within 3½ hours), in the shape the range model uses.
+  function wxAt(f, when) {
+    let best = null;
+    for (const e of f.series) if (!best || Math.abs(e.t - when) < Math.abs(best.t - when)) best = e;
+    if (!best || Math.abs(best.t - when) > 3.5 * 3600e3) return null;
+    return { tempF: best.tempC * 9 / 5 + 32, tempC: best.tempC, windMph: best.windMph, windDir: best.windDir, t: Date.now(), at: f.at };
+  }
+
   let wx = null;
   async function loadWeather(o) {
     if (!S.weather || !o) return;
     if (wx && Date.now() - wx.t < 15 * 60e3 && M.dist(wx.at, o) < 5000) return;
     try {
-      const c = (await getJSON(CFG.weather(o))).current;
-      wx = { tempF: c.temperature_2m, tempC: (c.temperature_2m - 32) * 5 / 9, windMph: c.wind_speed_10m, windDir: c.wind_direction_10m, t: Date.now(), at: o };
-      update();
+      const w = wxAt(await forecastAt(o), Date.now());
+      if (w) { wx = w; update(); }
     } catch { /* weather is a bonus; range still works without it */ }
   }
 
@@ -1147,7 +1182,7 @@
   // ---------- what js/plus.js builds on
   window.VY = {
     S, save, M, CFG, L, map, $, esc, mi, ft, pct, hm, clamp, LL, FT, MI, ICON, wide, iconFor, avatar,
-    vehicle, vname, calKey, plusOn, prof, origin, on, emit, getJSON, elevations, smooth, resample,
+    vehicle, vname, calKey, plusOn, prof, origin, on, emit, getJSON, elevations, forecastAt, wxAt, smooth, resample,
     update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH,
     gps: () => gps, manualStart: () => manual, trip: () => trip, liveWx: () => wx,
     setPlanWx: w => { planWx = w; update(); },

@@ -422,9 +422,7 @@
     $('#planPreview').textContent = 'Getting the forecast…';
     planDlg.showModal();
     try {
-      if (!forecast || Date.now() - forecast.t > 30 * 60e3 || M.dist(forecast.at, o) > 5000) {
-        forecast = { ...(await V.getJSON(CFG.forecast(o))).hourly, t: Date.now(), at: o };
-      }
+      forecast = await V.forecastAt(o);
       previewPlan();
     } catch {
       $('#planPreview').textContent = 'Couldn’t get the forecast. Check your connection and try again.';
@@ -432,11 +430,9 @@
   }
   function planSlot() {
     if (!forecast) return null;
-    const when = `${$('#planDay').value}T${String($('#planHour').value).padStart(2, '0')}:00`;
-    const i = forecast.time.indexOf(when);
-    if (i < 0) return null;
-    const tempF = forecast.temperature_2m[i];
-    return { tempF, tempC: (tempF - 32) * 5 / 9, windMph: forecast.wind_speed_10m[i], windDir: forecast.wind_direction_10m[i], t: Date.now(), at: forecast.at, when };
+    const [y, m, d] = $('#planDay').value.split('-').map(Number), h = +$('#planHour').value;
+    const w = V.wxAt(forecast, new Date(y, m - 1, d, h).getTime());
+    return w && { ...w, when: `${$('#planDay').value}T${String(h).padStart(2, '0')}:00` };
   }
   const slotName = () => `${$('#planDay').selectedOptions[0]?.textContent} ${$('#planHour').selectedOptions[0]?.textContent}`;
   function previewPlan() {

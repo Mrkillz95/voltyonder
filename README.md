@@ -29,7 +29,7 @@ Plus features live in `js/plus.js` and run entirely on the rider's device (saved
 1. Create a Stripe or Lemon Squeezy account (you must be 18+) and a $4.99/month and $34.99/year product.
 2. Put its checkout link in `CFG.plus.checkoutUrl` and set `mode: 'paid'`.
 3. Add a license check so only paying riders unlock Plus: Lemon Squeezy's license-key API can be called straight from the page, or Stripe needs a small server (for example a Cloudflare Worker) that confirms the subscription. Without this step anyone could still unlock Plus.
-4. Before charging, swap the services marked "no paid apps" below for the free ones listed next to them. VoltYonder only uses free services.
+4. Before charging, replace the bike-route server (see Data sources). Everything else already allows paid apps.
 
 ## How the range is worked out
 
@@ -45,17 +45,19 @@ Example: a Phantomgogo Phantom A10 with a 165 lb rider on flat ground at 68°F g
 
 ## Data sources
 
-VoltYonder uses **only free services**: no accounts, no keys, no bills. They're set in one `CFG` block at the top of `js/app.js`.
+VoltYonder uses **only free services**, chosen so the app may charge for Plus: no bills, and no accounts or keys. They're set in one `CFG` block at the top of `js/app.js`. Terms checked 2026-12-18.
 
-| What | Service now | Its terms | Free swap if Plus ever charges money |
+| What | Service | Paid apps allowed? | Credit / rules |
 |---|---|---|---|
-| Map tiles | OpenStreetMap, OpenTopoMap, CyclOSM, CARTO | Light use, with credit | OpenFreeMap (free, no limits, paid apps allowed) |
-| Bike routes | FOSSGIS OSRM (routing.openstreetmap.de) | Community server, no paid apps | Run the free, open-source OSRM or BRouter yourself |
-| Elevation | Open-Meteo, backup Open-Elevation | Open-Meteo: no paid apps; about 10,000 points a day per connection | AWS Terrain Tiles (free open data, no limits, paid apps allowed) |
-| Weather | Open-Meteo | No paid apps | MET Norway (free, with credit) or the US National Weather Service |
-| Place search | Photon by komoot | Fair use | Same |
+| Street and dark map | OpenStreetMap tiles (dark = the same tiles with colours flipped on the device) | Yes; usage policy, and access can be withdrawn | © OpenStreetMap contributors; no offline downloads |
+| Hills map | OpenTopoMap | Yes (CC-BY-SA) | Credit; no mass downloads |
+| Hill data | AWS Terrain Tiles (USGS 3DEP, SRTM, Copernicus EU-DEM and others) | Yes (open data) | Credit the sources (see the app's "Where the numbers come from") |
+| Weather | MET Norway Locationforecast | Yes (CC BY 4.0) | "Data from MET Norway"; under 20 requests a second in total, otherwise a caching proxy is needed |
+| Place search | Photon by komoot | Yes, fair use | — |
+| Charging spots | Overpass by Private.coffee | Yes ("including commercial use") | Tell them before going over 10 requests a second |
+| Bike routes | FOSSGIS OSRM (routing.openstreetmap.de) | **Only while Plus is free**: paid use is barred when routing is an essential part of the app | Replacement still to choose |
 
-While Plus is free (beta), everything above is within its terms.
+Removed because their terms bar paid apps: Open-Meteo (hills and weather), CARTO (dark map), CyclOSM (bike-lane map) and the FOSSGIS Overpass server.
 
 ### Vehicle specs
 
