@@ -1,0 +1,919 @@
+/* SpokeHalo: how far your e-bike or e-scooter battery will take you. */
+{
+  const M = window.SHModel;
+  const MI = M.MI, FT = 0.3048;
+
+  // Every outside service lives here, so a paid version can swap in commercial plans.
+  const CFG = {
+    tiles: {
+      street: { label: 'Street map', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
+      hills: { label: 'Hills map', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, attr: '&copy; OpenStreetMap, SRTM | &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)' },
+      bike: { label: 'Bike-lane map', url: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 19, attr: '&copy; OpenStreetMap | <a href="https://www.cyclosm.org">CyclOSM</a>' },
+      dark: { label: 'Dark map', url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', max: 19, sub: 'abcd', attr: '&copy; OpenStreetMap &copy; <a href="https://carto.com/attributions">CARTO</a>' },
+    },
+    route: (a, b) => `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${a.lon.toFixed(6)},${a.lat.toFixed(6)};${b.lon.toFixed(6)},${b.lat.toFixed(6)}?overview=full&geometries=geojson`,
+    elevation: pts => `https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p => p.lat.toFixed(5)).join(',')}&longitude=${pts.map(p => p.lon.toFixed(5)).join(',')}`,
+    weather: p => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&current=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&temperature_unit=fahrenheit`,
+    search: (q, near) => `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en${near ? `&lat=${near.lat.toFixed(3)}&lon=${near.lon.toFixed(3)}` : ''}`,
+  };
+
+  const ICON = {
+    scooter: '<svg viewBox="0 0 64 40"><circle cx="12" cy="32" r="6"/><circle cx="52" cy="32" r="6"/><path d="M14 30h30l5-10M52 32 46 6M40 6h12"/></svg>',
+    ebike: '<svg viewBox="0 0 64 40"><circle cx="13" cy="27" r="9"/><circle cx="51" cy="27" r="9"/><path d="M13 27 24 12l7 15zM24 12h18L31 27M42 12l9 15M42 12l-2-6h5M20 10h8"/></svg>',
+  };
+
+  // ---------- helpers
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const mi = m => { const x = Math.max(0, m) / MI; return x < 10 ? x.toFixed(1) : String(Math.round(x)); };
+  const ft = m => Math.round(m / FT).toLocaleString();
+  const pct = x => `${Math.round(x)}%`;
+  const hm = min => min < 60 ? `${Math.max(1, Math.round(min))} min` : `${Math.floor(min / 60)} h ${Math.round(min % 60)} min`;
+  const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  const dirName = b => DIRS[Math.round((((b % 360) + 360) % 360) / 45) % 8];
+  const LL = p => [p.lat, p.lon];
+  const vname = v => (['Generic', 'Rental', ''].includes(v.brand) ? '' : v.brand + ' ') + v.model;
+  const wide = matchMedia('(min-width: 900px)');
+
+  async function getJSON(url, signal, ms = 20000) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    signal?.addEventListener('abort', () => ctl.abort());
+    try {
+      const r = await fetch(url, { signal: ctl.signal });
+      if (!r.ok) {
+        const err = new Error(`HTTP ${r.status}`);
+        err.status = r.status;
+        err.retryAfter = +r.headers.get('retry-after') || 0;
+        throw err;
+      }
+      return await r.json();
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  // ---------- saved settings (this device only)
+  const KEY = 'spokehalo.v1';
+  const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med' }, map: 'street' };
+  const S = load();
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+      return { ...DEF, ...s, mode: { ...DEF.mode, ...(s.mode || {}) } };
+    } catch {
+      return JSON.parse(JSON.stringify(DEF));
+    }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: settings just won't stick */ }
+  }
+  const vehicle = () => S.vehicleId === 'custom' ? S.custom : VEHICLES.find(v => v.id === S.vehicleId) || null;
+
+  // Brands A to Z, generic and rental last.
+  const tail = b => b === 'Generic' ? 2 : b === 'Rental' ? 1 : 0;
+  VEHICLES.sort((a, b) => tail(a.brand) - tail(b.brand) || a.brand.localeCompare(b.brand));
+
+  // ---------- map
+  const map = L.map('map', { worldCopyJump: true }).setView([39.8, -98.6], 4);
+  map.zoomControl.setPosition('topright');
+  let base = null;
+  function setBase(name) {
+    const key = CFG.tiles[name] ? name : 'street';
+    const t = CFG.tiles[key];
+    if (base) map.removeLayer(base);
+    base = L.tileLayer(t.url, { maxZoom: t.max, subdomains: t.sub || 'abc', attribution: t.attr }).addTo(map);
+    document.body.classList.toggle('map-dark', key === 'dark');
+    S.map = key;
+    save();
+  }
+
+  const ringOne = L.polygon([], { className: 'ring-one', interactive: false }).addTo(map);
+  const ringRound = L.polygon([], { className: 'ring-round', interactive: false }).addTo(map);
+  const accCircle = L.circle([0, 0], { radius: 1, className: 'acc', interactive: false });
+  const meMark = L.marker([0, 0], { icon: L.divIcon({ className: 'me', html: '<span></span>', iconSize: [22, 22] }), interactive: false, keyboard: false, zIndexOffset: 1000 });
+  const pin = cls => L.divIcon({ className: `pin ${cls}`, html: '<svg viewBox="0 0 30 40"><path d="M15 39S2 23 2 14a13 13 0 0 1 26 0c0 9-13 25-13 25z"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>', iconSize: [30, 40], iconAnchor: [15, 39] });
+  const startMark = L.marker([0, 0], { icon: pin('start'), keyboard: false, title: 'Your start point' });
+  const destMark = L.marker([0, 0], { icon: pin('dest'), keyboard: false, title: 'Destination' });
+  const deadMark = L.marker([0, 0], { icon: pin('dead'), keyboard: false, title: 'Battery runs out here' });
+  const routeLine = L.polyline([], { className: 'route', interactive: false });
+  const deadLine = L.polyline([], { className: 'route-dead', interactive: false });
+
+  // ---------- where you are
+  let gps = null, manual = null, firstFix = true, watchId = null;
+  let fitNext = true; // zoom to show the whole range once it's worked out
+  const origin = () => manual || (gps && { lat: gps.lat, lon: gps.lon }) || null;
+
+  function startGPS() {
+    if (!('geolocation' in navigator)) {
+      status('This device can’t share its location. Tap the map to set where you are.', 'warn');
+      return;
+    }
+    if (watchId !== null) return;
+    if (!origin()) status('Finding you…', 'busy');
+    watchId = navigator.geolocation.watchPosition(onFix, onGpsError, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  }
+
+  function onFix(pos) {
+    const c = pos.coords;
+    gps = { lat: c.latitude, lon: c.longitude, acc: c.accuracy };
+    meMark.setLatLng(LL(gps)).addTo(map);
+    accCircle.setLatLng(LL(gps)).setRadius(Math.min(c.accuracy, 5000)).addTo(map);
+    if (firstFix) {
+      firstFix = false;
+      if (!manual) map.setView(LL(gps), 13);
+    }
+    if (!manual) maybeRefresh();
+    liveTrip();
+  }
+
+  function onGpsError(e) {
+    if (gps) return;
+    if (e.code === 1) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      if (!manual) status('Location is blocked. Allow it for this site, or tap the map to set where you are.', 'warn');
+    } else if (!manual) {
+      status('Still looking for your location. You can tap the map to set it instead.', 'warn');
+    }
+  }
+
+  function setStart(p) {
+    manual = p;
+    fitNext = !trip;
+    startMark.setLatLng(LL(p)).addTo(map);
+    refreshRing();
+    if (trip?.dest) planRoute(trip.dest);
+  }
+
+  function useGPS() {
+    manual = null;
+    fitNext = !trip;
+    startMark.remove();
+    if (gps) {
+      map.setView(LL(gps), Math.max(map.getZoom(), 13));
+      refreshRing();
+      if (trip?.dest) planRoute(trip.dest);
+    } else {
+      startGPS();
+      update();
+    }
+  }
+
+  // ---------- outside data
+  // Elevation is looked up on a ~100 m grid (the data's own resolution), each spot only once,
+  // which keeps us well inside the free service's per-minute limit.
+  const elevCache = new Map();
+  const ekey = p => p.lat.toFixed(3) + ',' + p.lon.toFixed(3);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  async function elevBatch(keys) {
+    const pts = keys.map(k => { const [lat, lon] = k.split(',').map(Number); return { lat, lon }; });
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const r = await getJSON(CFG.elevation(pts));
+        if (!Array.isArray(r.elevation)) throw new Error('No elevation data');
+        keys.forEach((k, j) => { if (Number.isFinite(r.elevation[j])) elevCache.set(k, r.elevation[j]); });
+        if (attempt > 0) status();
+        return;
+      } catch (err) {
+        const wait = err.status === 429 ? Math.max(err.retryAfter, 5) : 0;
+        if (attempt > 0 || !wait || wait > 30) throw err;
+        status(`The elevation service is busy, trying again in ${wait} s…`, 'busy');
+        await sleep(wait * 1000);
+      }
+    }
+  }
+
+  async function elevations(pts) {
+    const keys = pts.map(ekey);
+    const need = [...new Set(keys.filter(k => !elevCache.has(k)))];
+    const chunks = [];
+    for (let i = 0; i < need.length; i += 100) chunks.push(need.slice(i, i + 100));
+    await Promise.all(chunks.map(elevBatch));
+    const out = keys.map(k => elevCache.get(k) ?? null);
+    const first = out.find(x => x != null) ?? 0;
+    for (let i = 0; i < out.length; i++) if (out[i] == null) out[i] = i ? out[i - 1] : first;
+    return out;
+  }
+
+  // The elevation data is a surface model (it includes buildings and trees), so average it
+  // over ~150 m each way to keep real hills and drop the bumps.
+  function smooth(pts, el, radius = 150) {
+    return el.map((_, i) => {
+      let sum = 0, wsum = 0;
+      for (let j = i; j >= 0 && pts[i].d - pts[j].d <= radius; j--) {
+        const w = 1 - (pts[i].d - pts[j].d) / radius;
+        sum += el[j] * w; wsum += w;
+      }
+      for (let j = i + 1; j < el.length && pts[j].d - pts[i].d <= radius; j++) {
+        const w = 1 - (pts[j].d - pts[i].d) / radius;
+        sum += el[j] * w; wsum += w;
+      }
+      return sum / wsum;
+    });
+  }
+
+  let wx = null;
+  async function loadWeather(o) {
+    if (!S.weather || !o) return;
+    if (wx && Date.now() - wx.t < 15 * 60e3 && M.dist(wx.at, o) < 5000) return;
+    try {
+      const c = (await getJSON(CFG.weather(o))).current;
+      wx = { tempF: c.temperature_2m, tempC: (c.temperature_2m - 32) * 5 / 9, windMph: c.wind_speed_10m, windDir: c.wind_direction_10m, t: Date.now(), at: o };
+      update();
+    } catch { /* weather is a bonus; range still works without it */ }
+  }
+
+  const prof = (over = {}) => M.profile(vehicle(), { ...S, ...over }, S.weather && wx ? wx : null);
+
+  // ---------- range ring
+  const RAYS = 20, STEPS = 12;
+  let ring = null, ringTok = 0, ringLoading = null, lastFetch = 0, lastRes = null;
+
+  function rayLength() {
+    const p = M.profile(vehicle(), { ...S, battery: 100, reserve: 0 }, null);
+    return clamp(p.flatRoadM / M.DETOUR * 1.45, 3000, 120000);
+  }
+
+  function maybeRefresh() {
+    const o = origin();
+    if (!o) return;
+    if (!ring) return refreshRing();
+    // While riding, redraw the ring every ~2 km (and at most every 2 minutes).
+    if (M.dist(ring.o, o) > Math.max(2000, ring.D * 0.1) && Date.now() - lastFetch > 120000) refreshRing(true);
+  }
+
+  async function refreshRing(force = false) {
+    const o = origin();
+    if (!o || !vehicle()) return update();
+    loadWeather(o);
+    const D = rayLength();
+    if (!force && ring && M.dist(ring.o, o) < 400 && ring.D >= D * 0.98) return update();
+    if (ringLoading && M.dist(ringLoading, o) < 400) return;
+    const tok = ++ringTok;
+    ringLoading = o;
+    lastFetch = Date.now();
+    status('Reading the hills around you…', 'busy');
+    update();
+    const pts = [o];
+    for (let b = 0; b < RAYS; b++) for (let k = 1; k <= STEPS; k++) pts.push(M.dest(o, b * 360 / RAYS, D * k / STEPS));
+    try {
+      const el = await elevations(pts);
+      if (tok !== ringTok) return;
+      const rays = [];
+      for (let b = 0; b < RAYS; b++) {
+        rays.push({ bearing: b * 360 / RAYS, step: D / STEPS, elev: [el[0], ...el.slice(1 + b * STEPS, 1 + (b + 1) * STEPS)] });
+      }
+      ring = { o, D, rays };
+      status();
+    } catch {
+      if (tok !== ringTok) return;
+      ring = { o, D, rays: null };
+      status('Couldn’t load hill data, so this shows flat-ground range.', 'warn');
+    } finally {
+      if (tok === ringTok) ringLoading = null;
+    }
+    update();
+    if (fitNext && !trip && ringOne.getLatLngs()[0]?.length) {
+      fitNext = false;
+      map.fitBounds(ringOne.getBounds(), { paddingTopLeft: [20, wide.matches ? 20 : 80], paddingBottomRight: [70, sheetH() + 20] });
+    }
+  }
+
+  function reachAt(res, b) {
+    const n = res.rays.length, x = ((((b % 360) + 360) % 360) / 360) * n;
+    const i = Math.floor(x) % n, j = (i + 1) % n, f = x - Math.floor(x);
+    const a = res.rays[i], c = res.rays[j];
+    return { one: a.one + (c.one - a.one) * f, round: a.round + (c.round - a.round) * f };
+  }
+
+  // ---------- the panel
+  function update() {
+    const v = vehicle();
+    if (!v) return;
+    const p = prof();
+    $('#speedOut').textContent = `cruising about ${Math.round(p.speedMph)} mph`;
+    $('#flatNum').textContent = mi(p.flatRoadM);
+    $('#claimNum').textContent = String(v.mi || '–');
+    const o = origin();
+    const res = ring && o ? (ring.rays ? M.ring(p, ring.rays) : M.flatRing(p)) : null;
+    lastRes = res;
+    if (res) {
+      ringOne.setLatLngs(res.rays.map(r => LL(M.dest(ring.o, r.bearing, r.one))));
+      ringRound.setLatLngs(res.rays.map(r => LL(M.dest(ring.o, r.bearing, r.round))));
+      $('#rangeNum').textContent = mi(res.oneRoadM);
+      $('#rtNum').textContent = mi(res.roundRoadM);
+      $('#rangeLbl').textContent = res.flat ? 'One-way range (flat ground)' : 'One-way range from here, hills and wind included';
+      const best = res.best.one * M.DETOUR, worst = res.worst.one * M.DETOUR;
+      let sub = '';
+      if (!res.flat && best > 0) {
+        sub = (best - worst) / best > 0.12
+          ? `Up to ${mi(best)} mi heading ${dirName(res.best.bearing)}, but only ${mi(worst)} mi heading ${dirName(res.worst.bearing)}.`
+          : 'About the same in every direction.';
+      }
+      $('#rangeSub').textContent = sub;
+      $('#key').hidden = false;
+    } else {
+      $('#key').hidden = true;
+      ringOne.setLatLngs([]);
+      ringRound.setLatLngs([]);
+      $('#rangeNum').textContent = mi(p.flatRoadM);
+      $('#rtNum').textContent = mi(p.flatRoadM / 2);
+      $('#rangeLbl').textContent = o ? 'One-way range (checking the hills…)' : 'One-way range on flat ground';
+      $('#rangeSub').textContent = o ? '' : 'Allow location, or tap the map, to see your range around you.';
+    }
+    if (p.availWh <= 0) $('#rangeSub').textContent = `Your battery is at or below the ${S.reserve}% you keep in reserve.`;
+    renderConds(p);
+    if (trip?.pts) {
+      trip.r = M.trip(p, trip.pts, trip.el);
+      renderTrip(p);
+      drawTrip();
+    }
+  }
+
+  function renderVehicle() {
+    const v = vehicle();
+    $('#vehIcon').innerHTML = ICON[v?.type || 'scooter'];
+    $('#vehName').textContent = v ? v.model : 'Pick your ride';
+    $('#vehSpecs').textContent = v
+      ? [['Generic', 'Rental', ''].includes(v.brand) ? '' : v.brand, `${Math.round(v.wh)} Wh`, `${v.mph} mph top`].filter(Boolean).join(' · ')
+      : 'Scooter or e-bike';
+    $('#modeLbl').textContent = v?.type === 'ebike' ? 'Pedal assist' : 'Speed mode';
+    renderModes();
+  }
+
+  function renderModes() {
+    const v = vehicle();
+    const box = $('#modes');
+    if (!v) { box.innerHTML = ''; return; }
+    const modes = M.MODES[v.type];
+    const cur = modes.some(m => m.id === S.mode[v.type]) ? S.mode[v.type] : modes[1].id;
+    box.innerHTML = modes.map(m => `<button type="button" role="radio" data-mode="${m.id}" aria-checked="${m.id === cur}" tabindex="${m.id === cur ? 0 : -1}">${m.label}</button>`).join('');
+  }
+
+  function pickMode(id) {
+    const v = vehicle();
+    S.mode[v.type] = id;
+    save();
+    renderModes();
+    $(`[data-mode="${id}"]`)?.focus();
+    update();
+  }
+  $('#modes').addEventListener('click', e => {
+    const b = e.target.closest('[data-mode]');
+    if (b) pickMode(b.dataset.mode);
+  });
+  $('#modes').addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const modes = M.MODES[vehicle().type];
+    const i = modes.findIndex(m => m.id === S.mode[vehicle().type]);
+    pickMode(modes[(i + step + modes.length) % modes.length].id);
+  });
+
+  const batt = $('#batt');
+  function paintBatt() {
+    batt.value = S.battery;
+    $('#battOut').textContent = pct(S.battery);
+    batt.style.setProperty('--pct', S.battery + '%');
+    batt.style.setProperty('--fill', S.battery <= 15 ? 'var(--bad)' : S.battery <= 35 ? 'var(--warn)' : 'var(--accent)');
+  }
+  let raf = 0;
+  batt.addEventListener('input', () => {
+    S.battery = +batt.value;
+    paintBatt();
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => { update(); liveTrip(); });
+  });
+  batt.addEventListener('change', save);
+
+  function renderConds(p) {
+    const c = [];
+    if (manual) c.push('<span class="chip">Starting from a spot you picked · <button type="button" class="link" data-act="gps" style="margin:0;padding:0;font-size:13px">Use my GPS</button></span>');
+    if (S.weather && wx) {
+      const cold = p.cold < 0.97;
+      const word = wx.tempF < 45 ? 'cold' : 'cool';
+      c.push(`<span class="chip${cold ? ' warn' : ''}"><b>${Math.round(wx.tempF)}°F</b>${cold ? ` · ${word} battery, ${Math.round((1 - p.cold) * 100)}% less range` : ''}</span>`);
+      c.push(`<span class="chip"><b>${Math.round(wx.windMph)} mph</b> wind from the ${dirName(wx.windDir)}</span>`);
+    }
+    if (p.health < 1) c.push(`<span class="chip">Battery wear <b>−${Math.round((1 - p.health) * 100)}%</b></span>`);
+    if (S.reserve) c.push(`<span class="chip"><b>${S.reserve}%</b> kept in reserve</span>`);
+    c.push(`<span class="chip"><b>${Math.round(p.whPerMi)} Wh</b> per mile on the flat</span>`);
+    if (gps && !manual) c.push(`<span class="chip">GPS within <b>${gps.acc < 1600 ? Math.round(gps.acc / FT).toLocaleString() + ' ft' : mi(gps.acc) + ' mi'}</b></span>`);
+    $('#conds').innerHTML = c.join('');
+  }
+
+  function status(msg = '', kind = '') {
+    const el = $('#status');
+    el.className = kind;
+    el.textContent = msg;
+  }
+
+  let toastT = 0;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+
+  // ---------- tap the map
+  let popAt = null;
+  map.on('click', e => {
+    popAt = { lat: e.latlng.lat, lon: e.latlng.lng };
+    const o = origin();
+    let msg = 'Start from here?';
+    if (o) {
+      const d = M.dist(o, popAt);
+      msg = `${mi(d)} mi away in a straight line.`;
+      if (lastRes && d > 30) {
+        const r = reachAt(lastRes, M.bearing(o, popAt));
+        msg += d <= r.round ? ' You can get there and back.' : d <= r.one ? ' Inside your one-way range.' : ' Outside your range.';
+      }
+    }
+    const html = `<div class="pop"><p>${msg}</p><div class="btns">${o ? '<button type="button" class="primary" data-act="route">Route here</button>' : ''}<button type="button" data-act="start">Start from here</button></div></div>`;
+    L.popup({ closeButton: false, autoPanPaddingTopLeft: [20, 80], autoPanPaddingBottomRight: [20, sheetH() + 20] }).setLatLng(e.latlng).setContent(html).openOn(map);
+  });
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'route' && popAt) {
+      map.closePopup();
+      planRoute({ ...popAt, name: 'Dropped pin', place: `${popAt.lat.toFixed(4)}, ${popAt.lon.toFixed(4)}` });
+    } else if (act === 'start' && popAt) {
+      map.closePopup();
+      setStart(popAt);
+    } else if (act === 'gps') {
+      useGPS();
+    } else if (act === 'clear-trip') {
+      clearTrip();
+    } else if (act === 'retry-trip' && trip?.dest) {
+      planRoute(trip.dest);
+    }
+  });
+
+  // ---------- search
+  const q = $('#q'), results = $('#results');
+  let sT = 0, sCtl = null, hits = [], sel = -1;
+  q.addEventListener('input', () => {
+    clearTimeout(sT);
+    const t = q.value.trim();
+    if (t.length < 3) { results.hidden = true; return; }
+    sT = setTimeout(() => runSearch(t), 300);
+  });
+  async function runSearch(t) {
+    sCtl?.abort();
+    sCtl = new AbortController();
+    const near = origin() || { lat: map.getCenter().lat, lon: map.getCenter().lng };
+    try {
+      const r = await getJSON(CFG.search(t, near), sCtl.signal);
+      const seen = new Set();
+      hits = (r.features || []).map(f => {
+        const p = f.properties || {};
+        const [lon, lat] = f.geometry.coordinates;
+        const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+        const name = p.name || street || p.city || 'Unnamed place';
+        const place = [p.name ? street : '', p.city || p.county, p.state, p.countrycode].filter(Boolean).join(', ');
+        return { lat, lon, name, place };
+      }).filter(h => { const k = h.name + h.place; if (seen.has(k)) return false; seen.add(k); return true; });
+      sel = -1;
+      renderHits();
+    } catch (e) {
+      if (sCtl.signal.aborted && e.name === 'AbortError') return;
+      results.innerHTML = '<li class="none">Search isn’t answering right now. Try again, or tap the map.</li>';
+      results.hidden = false;
+    }
+  }
+  function renderHits() {
+    const o = origin();
+    results.innerHTML = hits.length
+      ? hits.map((h, i) => `<li><button type="button" role="option" data-hit="${i}" aria-selected="${i === sel}"><b>${esc(h.name)}</b><small>${esc(h.place)}${o ? ` · ${mi(M.dist(o, h))} mi` : ''}</small></button></li>`).join('')
+      : '<li class="none">No places found. Try adding the town.</li>';
+    results.hidden = false;
+  }
+  function chooseHit(i) {
+    const h = hits[i];
+    if (!h) return;
+    q.value = h.name;
+    results.hidden = true;
+    q.blur();
+    planRoute(h);
+  }
+  results.addEventListener('click', e => {
+    const b = e.target.closest('[data-hit]');
+    if (b) chooseHit(+b.dataset.hit);
+  });
+  q.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { results.hidden = true; return; }
+    if (results.hidden || !hits.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length;
+      renderHits();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      chooseHit(Math.max(0, sel));
+    }
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.search')) results.hidden = true;
+  });
+
+  // ---------- trip to a destination
+  let trip = null, tripTok = 0;
+
+  async function planRoute(dest) {
+    const o = origin();
+    if (!vehicle()) return openSetup('type');
+    if (!o) { toast('First let SpokeHalo find you, or tap the map to set your start.'); return; }
+    const tok = ++tripTok;
+    trip = { dest, o, loading: true };
+    destMark.setLatLng(LL(dest)).addTo(map);
+    routeLine.remove(); deadLine.remove(); deadMark.remove();
+    renderTrip();
+    $('#panel').scrollTop = 0;
+    try {
+      const r = await getJSON(CFG.route(o, dest));
+      if (r.code !== 'Ok' || !r.routes?.length) throw new Error(r.message || 'No route');
+      const line = r.routes[0].geometry.coordinates.map(([lon, lat]) => ({ lat, lon }));
+      const lineCum = [0];
+      for (let i = 1; i < line.length; i++) lineCum.push(lineCum[i - 1] + M.dist(line[i - 1], line[i]));
+      const pts = resample(line, lineCum, 200);
+      const el = smooth(pts, await elevations(pts), Math.max(150, 2 * pts[1].d));
+      if (tok !== tripTok) return;
+      trip = { dest, o, line, lineCum, pts, el };
+      update();
+      fitTrip();
+    } catch (err) {
+      console.warn('SpokeHalo: route failed', err);
+      if (tok !== tripTok) return;
+      trip = { dest, o, error: true };
+      renderTrip();
+    }
+  }
+
+  function resample(line, cum, maxN) {
+    if (line.length < 2) return [{ ...line[0], d: 0 }, { ...line[0], d: 1 }];
+    const total = cum[cum.length - 1];
+    const step = Math.max(40, total / (maxN - 1));
+    const out = [];
+    let j = 0;
+    for (let d = 0; d < total - step / 4; d += step) {
+      while (j < cum.length - 2 && cum[j + 1] < d) j++;
+      const f = (d - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+      out.push({ lat: line[j].lat + (line[j + 1].lat - line[j].lat) * f, lon: line[j].lon + (line[j + 1].lon - line[j].lon) * f, d });
+    }
+    out.push({ ...line[line.length - 1], d: Math.max(total, 1) });
+    if (out.length < 2) out.unshift({ ...line[0], d: 0 });
+    return out;
+  }
+
+  function clearTrip() {
+    tripTok++;
+    trip = null;
+    q.value = '';
+    [destMark, routeLine, deadLine, deadMark].forEach(l => l.remove());
+    renderTrip();
+  }
+
+  function sheetH() {
+    return wide.matches ? 0 : $('#panel').offsetHeight;
+  }
+
+  function fitTrip() {
+    if (!trip?.line) return;
+    const b = L.latLngBounds(trip.line.map(LL)).extend(LL(trip.o));
+    map.fitBounds(b, { paddingTopLeft: [30, wide.matches ? 30 : 90], paddingBottomRight: [70, sheetH() + 30], maxZoom: 16 });
+  }
+
+  function drawTrip() {
+    if (!trip?.r) return;
+    const all = trip.line.map(LL);
+    if (trip.r.deadIdx > 0) {
+      const deadD = trip.pts[trip.r.deadIdx].d;
+      let k = trip.lineCum.findIndex(d => d >= deadD);
+      if (k < 1) k = all.length - 1;
+      routeLine.setLatLngs(all.slice(0, k + 1)).addTo(map);
+      deadLine.setLatLngs(all.slice(k)).addTo(map);
+      deadMark.setLatLng(all[k]).addTo(map);
+    } else {
+      routeLine.setLatLngs(all).addTo(map);
+      deadLine.remove();
+      deadMark.remove();
+    }
+  }
+
+  const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+
+  function renderTrip(p) {
+    const box = $('#trip');
+    if (!trip) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    const head = `<div class="thead"><h3>${esc(trip.dest.name)}<small>${esc(trip.dest.place || '')}</small></h3><button type="button" class="x" data-act="clear-trip" aria-label="Clear this trip">${X_ICON}</button></div>`;
+    if (trip.loading) {
+      box.innerHTML = head + '<p class="tline">Finding a bike route and checking its hills…</p>';
+      return;
+    }
+    if (trip.error || !trip.r) {
+      box.innerHTML = head + '<p class="tline warn">Couldn’t get a bike route there. Check your connection, or pick a spot nearer a road or path.</p>' +
+        '<div class="btnrow"><button type="button" data-act="retry-trip">Try again</button></div>';
+      return;
+    }
+    p = p || prof();
+    const r = trip.r, v = vehicle();
+    let cls = 'ok', big = `Arrive with ${pct(r.arrivePct)}`;
+    if (r.deadIdx > 0) {
+      cls = 'bad';
+      big = `Runs out after ${mi(trip.pts[r.deadIdx].d)} of ${mi(r.distM)} mi`;
+    } else if (r.arrivePct < S.reserve) {
+      cls = 'warn';
+    }
+    const lines = [];
+    if (r.deadIdx > 0) {
+      lines.push(['bad', `This trip needs about ${pct(r.outWh / p.whPerPct)} of your battery and you have ${pct(S.battery)}. Charge first, or pick somewhere closer.`]);
+    } else {
+      if (r.arrivePct < S.reserve) lines.push(['warn', `That’s below the ${S.reserve}% you like to keep in reserve.`]);
+      if (r.homePct >= 0) {
+        lines.push([r.homePct < S.reserve ? 'warn' : '', `Ride back the same way and you’d get home with ${pct(r.homePct)}.`]);
+      } else {
+        lines.push(['bad', `Not enough to ride back: you’d run out about ${mi(r.backDeadM)} mi from your start. Charge at your destination.`]);
+      }
+    }
+    const steep = Math.round(r.maxUp * 100);
+    if (r.maxUp > p.maxGrade * 0.85) {
+      lines.push(['warn', `Steepest climb is about ${steep}%, near the limit for your ${v.type === 'ebike' ? 'e-bike' : 'scooter'} (about ${Math.round(p.maxGrade * 100)}%). Expect to slow right down${v.type === 'ebike' ? ' and pedal hard' : ', or walk it'}.`]);
+    } else if (steep >= 6) {
+      lines.push(['', `Steepest climb is about ${steep}%.`]);
+    }
+    box.innerHTML = head +
+      `<p class="arrive ${cls}">${big}</p>` +
+      `<ul class="tstats"><li><b>${mi(r.distM)} mi</b></li><li><b>${hm(r.minutes)}</b></li><li>up <b>${ft(r.climb)} ft</b></li><li>down <b>${ft(r.drop)} ft</b></li><li>uses <b>${pct(r.outWh / p.whPerPct)}</b></li></ul>` +
+      lines.map(([c, t]) => `<p class="tline ${c}">${esc(t)}</p>`).join('') +
+      '<p id="live" class="tline live" hidden></p>' +
+      '<svg id="profile" role="img" aria-label="Elevation and battery along the route"></svg>' +
+      `<div class="legend"><span><i style="background:var(--accent)"></i>Battery left</span><span><i style="background:var(--muted)"></i>Elevation ${ft(Math.min(...trip.el))}–${ft(Math.max(...trip.el))} ft</span></div>`;
+    drawChart(p);
+    liveTrip();
+  }
+
+  function drawChart(p) {
+    const svg = $('#profile');
+    if (!svg || !trip?.r) return;
+    p = p || prof();
+    const w = Math.round(svg.getBoundingClientRect().width) || 340, h = 120, top = 10, bot = 18;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const { pts, el, r } = trip;
+    const total = r.distM || 1;
+    const lo = Math.min(...el), span = Math.max(Math.max(...el) - lo, 30);
+    const X = d => (d / total) * w;
+    const Ye = e => h - bot - ((e - lo) / span) * (h - top - bot) * 0.55;
+    const left = i => clamp(S.battery - r.cum[i] / p.whPerPct, 0, 100);
+    const Yb = v => top + (1 - v / 100) * (h - top - bot);
+    const f = n => n.toFixed(1);
+    const area = `M0 ${h - bot}` + pts.map((q, i) => `L${f(X(q.d))} ${f(Ye(el[i]))}`).join('') + `L${w} ${h - bot}Z`;
+    const line = pts.map((q, i) => `${i ? 'L' : 'M'}${f(X(q.d))} ${f(Yb(left(i)))}`).join('');
+    const end = r.deadIdx > 0 ? r.deadIdx : pts.length - 1;
+    const endPct = left(end);
+    svg.innerHTML =
+      `<path class="elev" d="${area}"/>` +
+      `<path class="batt" d="${line}"/>` +
+      (r.deadIdx > 0 ? `<circle class="dead" cx="${f(X(pts[r.deadIdx].d))}" cy="${f(Yb(0))}" r="5"/>` : '') +
+      `<text class="bl" x="2" y="${f(Math.max(10, Yb(S.battery) - 4))}">${pct(S.battery)}</text>` +
+      `<text class="bl" x="${w - 2}" y="${f(Math.max(10, Yb(endPct) - 5))}" text-anchor="end">${pct(endPct)}</text>` +
+      `<text x="0" y="${h - 3}">0 mi</text><text x="${w}" y="${h - 3}" text-anchor="end">${mi(total)} mi</text>`;
+  }
+
+  function liveTrip() {
+    const el = $('#live');
+    if (!el || !trip?.r || !gps || manual) return;
+    let bi = -1, bd = Infinity;
+    trip.pts.forEach((q, i) => { const d = M.dist(q, gps); if (d < bd) { bd = d; bi = i; } });
+    if (bd > 150 || bi <= 0) { el.hidden = true; return; }
+    const p = prof();
+    const leftM = trip.r.distM - trip.pts[bi].d;
+    const arrive = S.battery - (trip.r.outWh - trip.r.cum[bi]) / p.whPerPct;
+    el.hidden = false;
+    el.textContent = arrive > 0
+      ? `On the way: ${mi(leftM)} mi to go. With ${pct(S.battery)} now, you’ll arrive with about ${pct(arrive)}.`
+      : `On the way: ${mi(leftM)} mi to go, but ${pct(S.battery)} won’t get you there. Look for somewhere to charge.`;
+  }
+
+  // ---------- first-run setup and vehicle picker
+  const setup = $('#setup');
+  let pickType = 'scooter';
+
+  function openSetup(step) {
+    showStep(step);
+    if (!setup.open) setup.showModal();
+  }
+
+  function showStep(step) {
+    setup.querySelectorAll('[data-step]').forEach(s => { s.hidden = s.dataset.step !== step; });
+    if (step === 'pick') {
+      $('#pickTitle').textContent = pickType === 'ebike' ? 'Which e-bike?' : 'Which scooter?';
+      $('#pickQ').value = '';
+      renderPick();
+      $('#pickList').scrollTop = 0;
+    } else if (step === 'custom') {
+      fillCustom();
+    } else if (step === 'you') {
+      $('#youRider').value = S.riderLb;
+      $('#youCargo').value = S.cargoLb;
+      $('#youBatt').value = S.battery;
+      paintYouBatt();
+    }
+  }
+
+  function renderPick() {
+    const words = $('#pickQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const list = VEHICLES.filter(v => v.type === pickType && words.every(w => `${v.brand} ${v.model}`.toLowerCase().includes(w)));
+    let html = '', brand = '';
+    for (const v of list) {
+      if (v.brand !== brand) { brand = v.brand; html += `<h3>${esc(brand)}</h3>`; }
+      html += `<button type="button" data-pick="${v.id}" aria-current="${v.id === S.vehicleId}"><b>${esc(v.model)}</b><small>${v.wh} Wh · ${v.mph} mph · ${v.mi} mi claimed</small></button>`;
+    }
+    $('#pickList').innerHTML = html || '<p class="none">Nothing matches. Try just the brand, or enter your own specs below.</p>';
+  }
+  $('#pickQ').addEventListener('input', renderPick);
+
+  setup.addEventListener('click', e => {
+    const t = e.target.closest('[data-type]');
+    if (t) { pickType = t.dataset.type; showStep('pick'); return; }
+    const g = e.target.closest('[data-go]');
+    if (g) { showStep(g.dataset.go); return; }
+    const pk = e.target.closest('[data-pick]');
+    if (pk) { S.vehicleId = pk.dataset.pick; save(); showStep('you'); }
+  });
+  setup.addEventListener('cancel', e => { if (!vehicle()) e.preventDefault(); });
+
+  function fillCustom() {
+    const cur = vehicle();
+    const v = cur && cur.type === pickType ? cur : null;
+    const eb = pickType === 'ebike';
+    $('#cName').value = v ? vname(v) : '';
+    $('#cVolts').value = v?.volts ?? (eb ? 48 : 36);
+    $('#cAh').value = v ? +(v.wh / v.volts).toFixed(1) : (eb ? 14 : 10);
+    $('#cW').value = v?.w ?? (eb ? 500 : 350);
+    $('#cMph').value = v?.mph ?? (eb ? 20 : 15.5);
+    $('#cLb').value = v?.lb ?? (eb ? 60 : 35);
+    $('#cMi').value = v?.mi ?? (eb ? 45 : 25);
+    $('#cWheel').value = v?.wheel ?? (eb ? 27.5 : 10);
+    $('#cRegen').checked = v ? v.flags.includes('r') : !eb;
+    $('#cFat').checked = v ? v.flags.includes('f') : false;
+    $('#cFatBox').hidden = !eb;
+    showWh();
+  }
+  function showWh() {
+    const wh = (parseFloat($('#cVolts').value) || 0) * (parseFloat($('#cAh').value) || 0);
+    $('#cWh').textContent = wh ? `That’s a ${Math.round(wh)} Wh battery.` : '';
+  }
+  $('#cVolts').addEventListener('input', showWh);
+  $('#cAh').addEventListener('input', showWh);
+
+  $('#customSave').addEventListener('click', () => {
+    const num = (id, lo, hi) => {
+      const x = parseFloat($('#' + id).value);
+      return Number.isFinite(x) && x >= lo && x <= hi ? x : null;
+    };
+    const volts = num('cVolts', 12, 100), ah = num('cAh', 1, 100), w = num('cW', 100, 10000), mph = num('cMph', 5, 70), lb = num('cLb', 10, 200);
+    if ([volts, ah, w, mph, lb].includes(null)) {
+      toast('Check the numbers: volts, amp-hours, motor watts, top speed and weight are all needed.');
+      return;
+    }
+    const eb = pickType === 'ebike';
+    S.custom = {
+      id: 'custom', type: pickType, brand: '',
+      model: $('#cName').value.trim().slice(0, 40) || (eb ? 'My e-bike' : 'My scooter'),
+      volts, wh: Math.round(volts * ah), w, mph, lb,
+      mi: num('cMi', 1, 200) ?? 0,
+      wheel: num('cWheel', 5, 30) ?? (eb ? 27.5 : 10),
+      flags: ($('#cRegen').checked ? 'r' : '') + (eb && $('#cFat').checked ? 'f' : ''),
+    };
+    S.vehicleId = 'custom';
+    save();
+    showStep('you');
+  });
+
+  function paintYouBatt() {
+    const el = $('#youBatt'), v = +el.value;
+    $('#youBattOut').textContent = pct(v);
+    el.style.setProperty('--pct', v + '%');
+    el.style.setProperty('--fill', v <= 15 ? 'var(--bad)' : v <= 35 ? 'var(--warn)' : 'var(--accent)');
+  }
+  $('#youBatt').addEventListener('input', paintYouBatt);
+  $('#setupDone').addEventListener('click', () => {
+    S.riderLb = clamp(+$('#youRider').value || 165, 50, 400);
+    S.cargoLb = clamp(+$('#youCargo').value || 0, 0, 200);
+    S.battery = clamp(+$('#youBatt').value, 0, 100);
+    save();
+    setup.close();
+    fitNext = !trip;
+    renderVehicle();
+    paintBatt();
+    if (!origin()) startGPS();
+    refreshRing();
+  });
+
+  $('#vehBtn').addEventListener('click', () => {
+    pickType = vehicle()?.type || 'scooter';
+    openSetup(vehicle() ? 'pick' : 'type');
+  });
+
+  // ---------- settings
+  const setDlg = $('#settings');
+  $('#setBtn').addEventListener('click', () => {
+    $('#setRider').value = S.riderLb;
+    $('#setCargo').value = S.cargoLb;
+    $('#setReserve').value = String(S.reserve);
+    $('#setAge').value = S.age;
+    $('#setMap').value = S.map;
+    $('#setWeather').checked = S.weather;
+    setDlg.showModal();
+  });
+  setDlg.addEventListener('click', e => {
+    const r = setDlg.getBoundingClientRect();
+    const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (e.target.closest('[data-close]') || (e.target === setDlg && outside)) setDlg.close();
+  });
+  $('#setRider').addEventListener('change', e => { S.riderLb = clamp(+e.target.value || 165, 50, 400); e.target.value = S.riderLb; save(); update(); });
+  $('#setCargo').addEventListener('change', e => { S.cargoLb = clamp(+e.target.value || 0, 0, 200); e.target.value = S.cargoLb; save(); update(); });
+  $('#setReserve').addEventListener('change', e => { S.reserve = +e.target.value; save(); update(); });
+  $('#setAge').addEventListener('change', e => { S.age = e.target.value; save(); update(); });
+  $('#setMap').addEventListener('change', e => setBase(e.target.value));
+  $('#setWeather').addEventListener('change', e => {
+    S.weather = e.target.checked;
+    save();
+    if (S.weather) loadWeather(origin());
+    update();
+  });
+  $('#editSpecs').addEventListener('click', () => {
+    pickType = vehicle()?.type || 'scooter';
+    setDlg.close();
+    openSetup('custom');
+  });
+  $('#changeVeh').addEventListener('click', () => { setDlg.close(); openSetup('type'); });
+  $('#resetAll').addEventListener('click', () => {
+    if (!confirm('Reset SpokeHalo? This forgets your vehicle and settings on this device.')) return;
+    try { localStorage.removeItem(KEY); } catch { /* nothing saved */ }
+    location.reload();
+  });
+
+  const STYLES = Object.keys(CFG.tiles);
+  $('#layerBtn').addEventListener('click', () => {
+    const next = STYLES[(STYLES.indexOf(S.map) + 1) % STYLES.length];
+    setBase(next);
+    toast(CFG.tiles[next].label);
+  });
+  $('#locBtn').addEventListener('click', () => {
+    if (manual) { useGPS(); return; }
+    if (gps) map.setView(LL(gps), Math.max(map.getZoom(), 14));
+    else { startGPS(); toast('Looking for your location…'); }
+  });
+
+  // ---------- phone sheet
+  const panel = $('#panel');
+  function sizeSheet() {
+    document.documentElement.style.setProperty('--sheet', sheetH() + 'px');
+  }
+  const panelObs = new ResizeObserver(() => { sizeSheet(); drawChart(); });
+  panelObs.observe(panel);
+  wide.addEventListener('change', () => { sizeSheet(); map.invalidateSize(); });
+  $('#grip').addEventListener('click', () => {
+    const min = panel.classList.toggle('min');
+    $('#grip').setAttribute('aria-expanded', String(!min));
+  });
+
+  // ---------- install as an app
+  let deferred = null;
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferred = e;
+    $('#install').hidden = false;
+  });
+  $('#install').addEventListener('click', async () => {
+    if (!deferred) return;
+    deferred.prompt();
+    await deferred.userChoice;
+    deferred = null;
+    $('#install').hidden = true;
+  });
+  $('#iosHint').hidden = !(/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone);
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* offline support is optional */ });
+  }
+
+  // ---------- go
+  setBase(S.map);
+  renderVehicle();
+  paintBatt();
+  update();
+  sizeSheet();
+  if (vehicle()) startGPS();
+  else openSetup('type');
+}

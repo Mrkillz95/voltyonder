@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SpokeHalo</title>
+<meta name="description" content="How far your e-bike or e-scooter battery will take you, with hills, wind and cold counted in.">
+<meta name="theme-color" content="#1f4dff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="SpokeHalo">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header id="top">
+  <a class="logo" href="./" aria-label="SpokeHalo home">
+    <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1f4dff"/><circle cx="256" cy="256" r="170" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="30"/><circle cx="256" cy="256" r="170" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-dasharray="760 1068" transform="rotate(-90 256 256)"/><path d="M282 112 170 276h76l-20 124 120-170h-78z" fill="#fff"/></svg>
+    <span>SpokeHalo</span>
+  </a>
+  <div class="search">
+    <svg class="lens" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+    <input id="q" type="search" placeholder="Where to?" autocomplete="off" enterkeyhint="search" aria-label="Search for a destination" aria-controls="results">
+    <ul id="results" role="listbox" hidden></ul>
+  </div>
+  <button id="setBtn" class="icon" aria-label="Settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+  </button>
+</header>
+
+<main id="mapWrap">
+  <div id="map" aria-label="Map"></div>
+  <div class="mapbtns">
+    <button id="layerBtn" class="fab" aria-label="Change map style">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 5-9 5-9-5z"/><path d="m3 14 9 5 9-5"/></svg>
+    </button>
+    <button id="locBtn" class="fab" aria-label="Go to my location">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    </button>
+  </div>
+</main>
+
+<aside id="panel" aria-label="Range">
+  <button id="grip" class="grip" aria-label="Show more or less" aria-expanded="true"><span></span></button>
+
+  <button id="vehBtn" class="veh">
+    <span id="vehIcon" class="vehicon" aria-hidden="true"></span>
+    <span class="vehtext"><b id="vehName">Pick your ride</b><small id="vehSpecs">Scooter or e-bike</small></span>
+    <span class="change">Change</span>
+  </button>
+
+  <section id="trip" hidden></section>
+
+  <section id="readout">
+    <p class="lbl" id="rangeLbl">One-way range from here</p>
+    <div class="big"><span id="rangeNum">–</span><span class="unit">mi</span></div>
+    <p id="rangeSub" class="sub"></p>
+    <p id="key" class="key" hidden><span><i class="k1"></i>Reach one way</span><span><i class="k2"></i>Go out and still get home</span></p>
+    <div class="trio">
+      <div><b id="rtNum">–</b><small>mi out, then home</small></div>
+      <div><b id="flatNum">–</b><small>mi on flat ground</small></div>
+      <div><b id="claimNum">–</b><small>mi maker's claim</small></div>
+    </div>
+  </section>
+
+  <section class="battery">
+    <div class="row">
+      <label for="batt">Battery now</label>
+      <output id="battOut" for="batt">100%</output>
+    </div>
+    <div class="cell">
+      <input id="batt" type="range" min="0" max="100" step="1" value="100" aria-describedby="battHint">
+    </div>
+    <p id="battHint" class="hint">Set it to what your display shows.</p>
+  </section>
+
+  <section class="modes">
+    <div class="row"><span id="modeLbl">Speed mode</span><span id="speedOut" class="hint"></span></div>
+    <div id="modes" class="seg" role="radiogroup" aria-labelledby="modeLbl"></div>
+  </section>
+
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section id="conds" class="conds"></section>
+
+  <p class="fine">Estimates from physics, maps and live weather. Real range varies, so keep a margin.</p>
+</aside>
+
+<dialog id="setup" aria-labelledby="setupTitle">
+  <section data-step="type">
+    <h2 id="setupTitle">What do you ride?</h2>
+    <p>SpokeHalo works out how far your battery will take you, using your GPS, the map, the hills around you and the weather.</p>
+    <div class="types">
+      <button type="button" data-type="scooter">
+        <svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="12" cy="32" r="6"/><circle cx="52" cy="32" r="6"/><path d="M14 30h30l5-10M52 32 46 6M40 6h12"/></svg>
+        <b>Electric scooter</b>
+      </button>
+      <button type="button" data-type="ebike">
+        <svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="13" cy="27" r="9"/><circle cx="51" cy="27" r="9"/><path d="M13 27 24 12l7 15zM24 12h18L31 27M42 12l9 15M42 12l-2-6h5M20 10h8"/></svg>
+        <b>E-bike</b>
+      </button>
+    </div>
+  </section>
+
+  <section data-step="pick" hidden>
+    <button type="button" class="back" data-go="type">Back</button>
+    <h2 id="pickTitle">Which one?</h2>
+    <input id="pickQ" type="search" placeholder="Search brand or model" autocomplete="off" aria-label="Search brand or model">
+    <div id="pickList" class="picklist"></div>
+    <button type="button" class="link" data-go="custom">Not listed? Enter your own specs</button>
+    <p class="fine">Specs are rounded from makers' listings. You can edit them any time.</p>
+  </section>
+
+  <section data-step="custom" hidden>
+    <button type="button" class="back" data-go="pick">Back</button>
+    <h2>Your specs</h2>
+    <p class="hint">Check the sticker under the deck or on the battery.</p>
+    <div class="grid">
+      <label class="wide">Name<input id="cName" type="text" placeholder="My scooter"></label>
+      <label>Battery volts<input id="cVolts" type="number" inputmode="decimal" min="12" max="100" step="any"></label>
+      <label>Battery amp-hours<input id="cAh" type="number" inputmode="decimal" min="1" max="100" step="any"></label>
+      <label>Motor watts<input id="cW" type="number" inputmode="numeric" min="100" max="10000"></label>
+      <label>Top speed (mph)<input id="cMph" type="number" inputmode="decimal" min="5" max="70" step="any"></label>
+      <label>Weight (lb)<input id="cLb" type="number" inputmode="decimal" min="10" max="200" step="any"></label>
+      <label>Claimed range (mi)<input id="cMi" type="number" inputmode="decimal" min="1" max="200" step="any"></label>
+      <label id="cWheelBox">Wheel size (in)<input id="cWheel" type="number" inputmode="decimal" min="5" max="30" step="any"></label>
+      <label class="check"><input id="cRegen" type="checkbox"> Regen braking</label>
+      <label class="check" id="cFatBox"><input id="cFat" type="checkbox"> Fat tires</label>
+    </div>
+    <p id="cWh" class="hint"></p>
+    <button type="button" class="primary" id="customSave">Use these specs</button>
+  </section>
+
+  <section data-step="you" hidden>
+    <button type="button" class="back" data-go="pick">Back</button>
+    <h2>Last bit</h2>
+    <div class="grid">
+      <label>Your weight (lb)<input id="youRider" type="number" inputmode="numeric" min="50" max="400"></label>
+      <label>Bag or cargo (lb)<input id="youCargo" type="number" inputmode="numeric" min="0" max="200"></label>
+    </div>
+    <div class="row"><label for="youBatt">Battery right now</label><output id="youBattOut" for="youBatt"></output></div>
+    <div class="cell"><input id="youBatt" type="range" min="0" max="100" step="1"></div>
+    <button type="button" class="primary" id="setupDone">Show my range</button>
+  </section>
+</dialog>
+
+<dialog id="settings" aria-labelledby="setTitle">
+  <div class="dhead"><h2 id="setTitle">Settings</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="grid">
+    <label>Your weight (lb)<input id="setRider" type="number" inputmode="numeric" min="50" max="400"></label>
+    <label>Bag or cargo (lb)<input id="setCargo" type="number" inputmode="numeric" min="0" max="200"></label>
+    <label>Keep in reserve
+      <select id="setReserve"><option value="0">Nothing</option><option value="5">5%</option><option value="10">10%</option><option value="15">15%</option><option value="20">20%</option></select>
+    </label>
+    <label>Battery age
+      <select id="setAge"><option value="new">Under a year</option><option value="y1">About 1 year</option><option value="y2">About 2 years</option><option value="y3">3 years or more</option></select>
+    </label>
+    <label class="wide">Map style
+      <select id="setMap"><option value="street">Street</option><option value="hills">Hills (contour lines)</option><option value="bike">Bike lanes</option><option value="dark">Dark</option></select>
+    </label>
+    <label class="check wide"><input id="setWeather" type="checkbox"> Use live weather (cold and wind cut range)</label>
+  </div>
+  <div class="btnrow">
+    <button type="button" id="editSpecs">Edit vehicle specs</button>
+    <button type="button" id="changeVeh">Change vehicle</button>
+    <button type="button" id="install" class="primary" hidden>Install app</button>
+  </div>
+  <p id="iosHint" class="hint" hidden>To install on iPhone: tap Share, then Add to Home Screen.</p>
+  <details>
+    <summary>Where the numbers come from</summary>
+    <p>Range is worked out from physics: rolling resistance, air drag at your speed, climbing and descending, motor efficiency, regen braking, pedal help on e-bikes, cold-battery loss, battery age and your reserve.</p>
+    <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Bike routes from the FOSSGIS OSRM server. Elevation (Copernicus DEM) and weather from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Place search by <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a>. Hills map &copy; OpenTopoMap, bike-lane map &copy; CyclOSM, dark map &copy; CARTO.</p>
+  </details>
+  <button type="button" id="resetAll" class="link danger">Reset SpokeHalo</button>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/vehicles.js"></script>
+<script src="js/model.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
