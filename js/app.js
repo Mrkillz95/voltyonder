@@ -99,7 +99,9 @@
   const hit = (v, w) => v.words.some(x => /^\d+$/.test(w)
     ? x === w || (x.startsWith(w) && /[a-z]/.test(x[w.length]))
     : x.startsWith(w));
-  const groupName = b => b === 'Generic' ? 'Not listed? Pick by battery size' : b === 'Rental' ? 'Rental and shared' : b;
+  // Brands known by more than one spelling show both, so either one is easy to spot.
+  const AKA = { Surron: 'Surron (Sur-Ron)' };
+  const groupName = b => b === 'Generic' ? 'Not listed? Pick by battery size' : b === 'Rental' ? 'Rental and shared' : AKA[b] || b;
 
   // ---------- map
   const map = L.map('map', { worldCopyJump: true }).setView([39.8, -98.6], 4);
