@@ -11,9 +11,19 @@
       bike: { label: 'Bike-lane map', url: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 19, attr: '&copy; OpenStreetMap | <a href="https://www.cyclosm.org">CyclOSM</a>' },
       dark: { label: 'Dark map', url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', max: 19, sub: 'abcd', attr: '&copy; OpenStreetMap &copy; <a href="https://carto.com/attributions">CARTO</a>' },
     },
-    route: (a, b) => `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${a.lon.toFixed(6)},${a.lat.toFixed(6)};${b.lon.toFixed(6)},${b.lat.toFixed(6)}?overview=full&geometries=geojson`,
+    route: (a, b, alts) => `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${a.lon.toFixed(6)},${a.lat.toFixed(6)};${b.lon.toFixed(6)},${b.lat.toFixed(6)}?overview=full&geometries=geojson${alts ? '&alternatives=3' : ''}`,
     elevation: pts => `https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p => p.lat.toFixed(5)).join(',')}&longitude=${pts.map(p => p.lon.toFixed(5)).join(',')}`,
     weather: p => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&current=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&temperature_unit=fahrenheit`,
+    forecast: p => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&temperature_unit=fahrenheit&forecast_days=7&timezone=auto`,
+    // Public OpenStreetMap search servers; tried in turn because they're often busy.
+    overpass: [
+      q => `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`,
+      q => `https://overpass.kumi.systems/api/interpreter?data=${encodeURIComponent(q)}`,
+      q => `https://maps.mail.ru/osm/tools/overpass/api/interpreter?data=${encodeURIComponent(q)}`,
+    ],
+    // VoltYonder Plus. mode 'beta' = free to switch on; 'paid' = the Upgrade button opens checkoutUrl
+    // (a Stripe Payment Link or Lemon Squeezy checkout) and unlocking needs a license check (see README).
+    plus: { mode: 'beta', monthly: '$4.99', yearly: '$34.99', checkoutUrl: '' },
     search: (q, near) => `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en${near ? `&lat=${near.lat.toFixed(3)}&lon=${near.lon.toFixed(3)}` : ''}`,
   };
 
@@ -57,13 +67,15 @@
   // ---------- saved settings (this device only)
   const KEY = 'voltyonder.v1';
   const OLD_KEYS = ['spokehalo.v1', 'voltrange.v1']; // the app's earlier names
-  const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med', moto: 'normal' }, map: 'street' };
+  const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med', moto: 'normal' }, map: 'street',
+    plus: { on: false }, calib: {}, garage: [], places: {}, alerts: { voice: true, vibrate: true } };
   const S = load();
   function load() {
     try {
       const raw = localStorage.getItem(KEY) ?? OLD_KEYS.map(k => localStorage.getItem(k)).find(Boolean) ?? '{}';
       const s = JSON.parse(raw);
-      return { ...DEF, ...s, mode: { ...DEF.mode, ...(s.mode || {}) } };
+      return { ...DEF, ...s, mode: { ...DEF.mode, ...(s.mode || {}) }, plus: { ...DEF.plus, ...(s.plus || {}) },
+        calib: { ...(s.calib || {}) }, garage: [...(s.garage || [])], places: { ...(s.places || {}) }, alerts: { ...DEF.alerts, ...(s.alerts || {}) } };
     } catch {
       return JSON.parse(JSON.stringify(DEF));
     }
@@ -71,6 +83,14 @@
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: settings just won't stick */ }
   }
+  const plusOn = () => !!S.plus?.on;
+  // Learned corrections are kept per vehicle; your own specs are told apart by name.
+  const calKey = v => !v ? '' : v.id === 'custom' ? 'custom:' + v.model : v.id;
+  // Tiny event hub the Plus module listens to.
+  const hooks = {};
+  const on = (name, fn) => (hooks[name] = hooks[name] || []).push(fn);
+  const emit = (name, arg) => (hooks[name] || []).forEach(fn => { try { fn(arg); } catch (e) { console.warn('VoltYonder hook', name, e); } });
+  const collect = (name, arg) => (hooks[name] || []).map(fn => { try { return fn(arg) || ''; } catch { return ''; } }).join('');
   // A saved model that was renamed in the list is found through its alias.
   const vehicle = () => S.vehicleId === 'custom' ? S.custom
     : VEHICLES.find(v => v.id === S.vehicleId) || VEHICLES.find(v => v.id === window.VEHICLE_ALIASES?.[S.vehicleId]) || null;
@@ -126,6 +146,7 @@
   const destMark = L.marker([0, 0], { icon: pin('dest'), keyboard: false, title: 'Destination' });
   const deadMark = L.marker([0, 0], { icon: pin('dead'), keyboard: false, title: 'Battery runs out here' });
   const routeLine = L.polyline([], { className: 'route', interactive: false });
+  const altLayer = L.layerGroup().addTo(map); // Plus: the other route choices, drawn faintly
   const deadLine = L.polyline([], { className: 'route-dead', interactive: false });
 
   // ---------- where you are
@@ -154,6 +175,7 @@
     }
     if (!manual) maybeRefresh();
     liveTrip();
+    emit('fix', gps);
   }
 
   function onGpsError(e) {
@@ -254,7 +276,9 @@
     } catch { /* weather is a bonus; range still works without it */ }
   }
 
-  const prof = (over = {}) => M.profile(vehicle(), { ...S, ...over }, S.weather && wx ? wx : null);
+  let planWx = null; // Plus ride planner: forecast weather for a chosen time instead of now
+  const curWx = () => planWx || (S.weather && wx ? wx : null);
+  const prof = (over = {}) => M.profile(vehicle(), { ...S, calib: plusOn() ? S.calib[calKey(vehicle())] : 1, ...over }, curWx());
 
   // ---------- range ring
   const RAYS = 20, STEPS = 12;
@@ -359,6 +383,7 @@
       renderTrip(p);
       drawTrip();
     }
+    emit('update', p);
   }
 
   function renderVehicle() {
@@ -370,6 +395,7 @@
       : 'Scooter or e-bike';
     $('#modeLbl').textContent = !v ? 'Speed mode' : M.isMoto(v) ? 'Ride mode' : v.type === 'ebike' ? 'Pedal assist' : 'Speed mode';
     renderModes();
+    emit('vehicle', v);
   }
 
   function renderModes() {
@@ -421,11 +447,12 @@
   function renderConds(p) {
     const c = [];
     if (manual) c.push('<span class="chip">Starting from a spot you picked · <button type="button" class="link" data-act="gps" style="margin:0;padding:0;font-size:13px">Use my GPS</button></span>');
-    if (S.weather && wx) {
+    const w = curWx();
+    if (w) {
       const cold = p.cold < 0.97;
-      const word = wx.tempF < 45 ? 'cold' : 'cool';
-      c.push(`<span class="chip${cold ? ' warn' : ''}"><b>${Math.round(wx.tempF)}°F</b>${cold ? ` · ${word} battery, ${Math.round((1 - p.cold) * 100)}% less range` : ''}</span>`);
-      c.push(`<span class="chip"><b>${Math.round(wx.windMph)} mph</b> wind from the ${dirName(wx.windDir)}</span>`);
+      const word = w.tempF < 45 ? 'cold' : 'cool';
+      c.push(`<span class="chip${cold ? ' warn' : ''}"><b>${Math.round(w.tempF)}°F</b>${cold ? ` · ${word} battery, ${Math.round((1 - p.cold) * 100)}% less range` : ''}</span>`);
+      c.push(`<span class="chip"><b>${Math.round(w.windMph)} mph</b> wind from the ${dirName(w.windDir)}</span>`);
     }
     if (p.health < 1) c.push(`<span class="chip">Battery wear <b>−${Math.round((1 - p.health) * 100)}%</b></span>`);
     if (S.reserve) c.push(`<span class="chip"><b>${S.reserve}%</b> kept in reserve</span>`);
@@ -463,7 +490,7 @@
         msg += d <= r.round ? ' You can get there and back.' : d <= r.one ? ' Inside your one-way range.' : ' Outside your range.';
       }
     }
-    const html = `<div class="pop"><p>${msg}</p><div class="btns">${o ? '<button type="button" class="primary" data-act="route">Route here</button>' : ''}<button type="button" data-act="start">Start from here</button></div></div>`;
+    const html = `<div class="pop"><p>${msg}</p><div class="btns">${o ? '<button type="button" class="primary" data-act="route">Route here</button>' : ''}<button type="button" data-act="start">Start from here</button>${collect('popup', popAt)}</div></div>`;
     L.popup({ closeButton: false, autoPanPaddingTopLeft: [20, 80], autoPanPaddingBottomRight: [20, sheetH() + 20] }).setLatLng(e.latlng).setContent(html).openOn(map);
   });
 
@@ -483,6 +510,8 @@
       clearTrip();
     } else if (act === 'retry-trip' && trip?.dest) {
       planRoute(trip.dest);
+    } else if (act === 'pick-alt') {
+      pickAlt(+b.dataset.i);
     }
   });
 
@@ -567,15 +596,23 @@
     renderTrip();
     $('#panel').scrollTop = 0;
     try {
-      const r = await getJSON(CFG.route(o, dest));
+      const r = await getJSON(CFG.route(o, dest, plusOn()));
       if (r.code !== 'Ok' || !r.routes?.length) throw new Error(r.message || 'No route');
-      const line = r.routes[0].geometry.coordinates.map(([lon, lat]) => ({ lat, lon }));
-      const lineCum = [0];
-      for (let i = 1; i < line.length; i++) lineCum.push(lineCum[i - 1] + M.dist(line[i - 1], line[i]));
-      const pts = resample(line, lineCum, 200);
-      const el = smooth(pts, await elevations(pts), Math.max(150, 2 * pts[1].d));
+      // Plus asks for up to 3 routes and picks the one that uses the least battery.
+      const alts = [];
+      for (const rt of r.routes.slice(0, plusOn() ? 3 : 1)) {
+        const line = rt.geometry.coordinates.map(([lon, lat]) => ({ lat, lon }));
+        const lineCum = [0];
+        for (let i = 1; i < line.length; i++) lineCum.push(lineCum[i - 1] + M.dist(line[i - 1], line[i]));
+        const pts = resample(line, lineCum, 200);
+        const el = smooth(pts, await elevations(pts), Math.max(150, 2 * pts[1].d));
+        alts.push({ line, lineCum, pts, el });
+      }
       if (tok !== tripTok) return;
-      trip = { dest, o, line, lineCum, pts, el };
+      const p0 = prof();
+      const used = a => M.trip(p0, a.pts, a.el).outWh;
+      const sel = alts.reduce((best, a, i) => used(a) < used(alts[best]) - 0.5 ? i : best, 0);
+      trip = { dest, o, alts, sel, ...alts[sel] };
       update();
       fitTrip();
     } catch (err) {
@@ -607,7 +644,14 @@
     trip = null;
     q.value = '';
     [destMark, routeLine, deadLine, deadMark].forEach(l => l.remove());
+    altLayer.clearLayers();
     renderTrip();
+  }
+
+  function pickAlt(i) {
+    if (!trip?.alts?.[i]) return;
+    trip = { ...trip, ...trip.alts[i], sel: i };
+    update();
   }
 
   function sheetH() {
@@ -622,6 +666,10 @@
 
   function drawTrip() {
     if (!trip?.r) return;
+    altLayer.clearLayers();
+    (trip.alts || []).forEach((a, i) => {
+      if (i !== trip.sel) L.polyline(a.line.map(LL), { className: 'route-alt', interactive: false }).addTo(altLayer);
+    });
     const all = trip.line.map(LL);
     if (trip.r.deadIdx > 0) {
       const deadD = trip.pts[trip.r.deadIdx].d;
@@ -679,10 +727,25 @@
     } else if (steep >= 6) {
       lines.push(['', `Steepest climb is about ${steep}%.`]);
     }
+    // Route choices (Plus), or a pointer to them.
+    let choices = '';
+    if (trip.alts?.length > 1) {
+      const uses = trip.alts.map((a, i) => i === trip.sel ? r : M.trip(p, a.pts, a.el));
+      const least = uses.reduce((b, u, i) => u.outWh < uses[b].outWh ? i : b, 0);
+      choices = '<div class="alts" role="radiogroup" aria-label="Route choices">' + trip.alts.map((a, i) => {
+        const u = uses[i];
+        const name = i === least ? 'Battery saver' : i === 0 ? 'Main route' : `Route ${i + 1}`;
+        const save = i !== least ? '' : uses.length > 1 ? ` · saves ${pct(Math.max(...uses.map(x => x.outWh)) / p.whPerPct - u.outWh / p.whPerPct)}` : '';
+        return `<button type="button" role="radio" data-act="pick-alt" data-i="${i}" aria-checked="${i === trip.sel}"><b>${name}</b><small>${mi(u.distM)} mi · uses ${pct(u.outWh / p.whPerPct)}${save}</small></button>`;
+      }).join('') + '</div>';
+    } else if (!plusOn()) {
+      choices = '<p class="tline tease">Plus compares up to 3 routes and picks the one that uses the least battery. <button type="button" class="link" data-act="plus">See Plus</button></p>';
+    }
     box.innerHTML = head +
       `<p class="arrive ${cls}">${big}</p>` +
       `<ul class="tstats"><li><b>${mi(r.distM)} mi</b></li><li><b>${hm(r.minutes)}</b></li><li>up <b>${ft(r.climb)} ft</b></li><li>down <b>${ft(r.drop)} ft</b></li><li>uses <b>${pct(r.outWh / p.whPerPct)}</b></li></ul>` +
       lines.map(([c, t]) => `<p class="tline ${c}">${esc(t)}</p>`).join('') +
+      choices +
       '<p id="live" class="tline live" hidden></p>' +
       '<svg id="profile" role="img" aria-label="Elevation and battery along the route"></svg>' +
       `<div class="legend"><span><i style="background:var(--accent)"></i>Battery left</span><span><i style="background:var(--muted)"></i>Elevation ${ft(Math.min(...trip.el))}–${ft(Math.max(...trip.el))} ft</span></div>`;
@@ -781,7 +844,7 @@
       const count = new Map();
       for (const v of models) count.set(v.brand, (count.get(v.brand) || 0) + 1);
       const brands = [...count].sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' }));
-      html = `<p class="count">${models.length} ${kind} from ${brands.length} brands. Search above, or tap a brand:</p>` +
+      html = collect('pickTop', pickType) + `<p class="count">${models.length} ${kind} from ${brands.length} brands. Search above, or tap a brand:</p>` +
         `<div class="brands">${brands.map(([b, n]) => `<button type="button" class="bchip" data-brand="${esc(b)}">${esc(groupName(b))} <small>${n}</small></button>`).join('')}</div>`;
       list = ofType.filter(v => v.brand === 'Generic');
     } else if (list.length) {
@@ -879,6 +942,7 @@
     paintBatt();
     if (!origin()) startGPS();
     refreshRing();
+    emit('picked', vehicle());
   });
 
   $('#vehBtn').addEventListener('click', () => {
@@ -979,6 +1043,20 @@
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* offline support is optional */ });
   }
+
+  // ---------- what js/plus.js builds on
+  window.VY = {
+    S, save, M, CFG, L, map, $, esc, mi, ft, pct, hm, clamp, LL, FT, MI, ICON, wide,
+    vehicle, vname, calKey, plusOn, prof, origin, on, emit, getJSON, elevations, smooth, resample,
+    update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH,
+    gps: () => gps, manualStart: () => manual, trip: () => trip, liveWx: () => wx,
+    setPlanWx: w => { planWx = w; update(); },
+    setVehicle: (id, custom) => {
+      S.vehicleId = id;
+      if (custom) S.custom = custom;
+      save(); renderVehicle(); paintBatt(); fitNext = !trip; refreshRing(true);
+    },
+  };
 
   // ---------- go
   setBase(S.map);

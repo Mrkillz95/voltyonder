@@ -3864,6 +3864,15 @@
     ["liv-intrigue-x-advanced-e-elite-2", "b", "Liv", "Intrigue X Advanced E+ Elite 2", 36, 400, 250, 20, 57, 80, 29, "m", "https://www.liv-cycling.com/ca/intrigue-x-advanced-eplus-elite-2-2024"],
     ["liv-intrigue-x-advanced-e-elite-3", "b", "Liv", "Intrigue X Advanced E+ Elite 3", 36, 400, 250, 20, 57, 80, 29, "m", "https://www.liv-cycling.com/ca/intrigue-x-advanced-eplus-elite-3-2024"],
     ["liv-tempt-e", "b", "Liv", "Tempt E+", 36, 430, 250, 20, 58, 71, 29, "m", "https://www.als.com/liv-tempt-e-ebike-2027-womens-10629463/p"],
+    ["tuttio-soleil01-48v-21ah", "b", "Tuttio", "Soleil01 (48V 21Ah)", 48, 1008, 1500, 37, 105, 45, 14, "mx", "https://tuttiosport.com/products/tuttio-soleil01-3000w-peak-electric-dirt-bike"],
+    ["tuttio-soleil01-bf-mid-drive", "b", "Tuttio", "Soleil01 BF (mid-drive)", 48, 1008, 1000, 37, 105, 45, 14, "mx", "https://tuttiosport.com/products/tuttio-soleil01-bf-mid-drive-electric-dirt-bike"],
+    ["tuttio-soleil01-pro-gb-pro-48v-27ah", "b", "Tuttio", "Soleil01 Pro / GB Pro (48V 27Ah)", 48, 1296, 1680, 40, 105, 75, 14, "mxe", "https://tuttiosport.com/products/soleil01-gb-pro-electric-dirt-bike-with-spoke-lights"],
+    ["tuttio-soleil01-plus-52v-27ah", "b", "Tuttio", "Soleil01 Plus (52V 27Ah)", 52, 1404, 2400, 45, 89, 0, 17, "mxe", "https://tuttiosport.com/products/tuttio-soleil01-plus-electric-dirt-bike"],
+    ["tuttio-ict-2-0", "b", "Tuttio", "ICT 2.0", 60, 1500, 2000, 50, 103, 100, 20, "fx", "https://tuttiosport.com/products/tuttio-ict-2-0-5000w-off-road-electric-bike-for-adults"],
+    ["tuttio-ict-se-class-2-750w", "b", "Tuttio", "ICT SE (Class 2, 750W)", 60, 1500, 750, 28, 103, 0, 20, "f", "https://tuttiosport.com/products/tuttio-ict-se-class-2-all-terrain-electric-bike-750w"],
+    ["tuttio-g2-pro-60v-25ah", "b", "Tuttio", "G2 Pro (60V 25Ah)", 60, 1500, 2500, 40, 92, 95, 27.5, "fxe", "https://tuttiosport.com/products/tuttio-g2-pro-5000w-fat-tire-electric-hunting-bike"],
+    ["tuttio-adria26-dual-motor", "b", "Tuttio", "Adria26 (dual motor)", 52, 1300, 2500, 40, 86, 0, 26, "x", "https://tuttiosport.com/collections/electric-bikes/products/tuttio-adria26-electric-bike"],
+    ["tuttio-arc-i-kids", "b", "Tuttio", "ARC-I (kids)", 36, 468, 750, 22, 47.4, 25, 16, "x", "https://tuttiosport.com/products/tuttio-arc-i-kids-electric-bike-with-cold-weather-thermal-gloves-package"],
   ];
   window.VEHICLES = rows.map(([id, t, brand, model, volts, wh, w, mph, lb, mi, wheel, flags, src]) =>
     ({ id, type: t === 's' ? 'scooter' : 'ebike', brand, model, volts, wh, w, mph, lb, mi, wheel, flags, src }));

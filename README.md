@@ -11,6 +11,26 @@ How far will your e-bike or e-scooter battery take you? VoltYonder uses your GPS
 - Speed modes for scooters (Eco, Normal, Sport); pedal assist for e-bikes (Low, Medium, High, Throttle); ride modes for pedal-free electric dirt bikes like Surron (Eco, Normal, Sport at 45%, 62% and 80% of top speed).
 - Settings: rider weight, cargo, reserve to keep, battery age, live weather on or off, and four map styles (street, hills, bike lanes, dark).
 
+## VoltYonder Plus
+
+Plus features live in `js/plus.js` and run entirely on the rider's device (saved in this browser):
+
+- **My Real Range:** Start ride / End ride logs the GPS track; at the end the rider enters the battery % shown. VoltYonder compares what the ride really used with what the maths predicted for that exact route and hills, and after 2 rides over a mile it corrects every estimate for that vehicle (middle of the last 8 rides).
+- **Live ride alerts:** spoken and vibrating warnings at 30, 20 and 10% (estimated) and "turn back now" when the battery left is about what it takes to get home (or back to the start) plus the reserve. Works while the app is open; the screen is kept awake during a ride.
+- **Battery-saver routes:** asks the route server for up to 3 routes and picks the one that uses the least battery.
+- **Charging spots:** e-bike and scooter chargers from OpenStreetMap (Overpass), with backup servers.
+- **Saved places and commute check:** tap the map to set Home or Work; shows how many days of commuting a full charge covers.
+- **Garage:** every vehicle you pick is kept; switch in one tap.
+- **Ride planner:** your range at a chosen time in the next 7 days, using the hourly forecast.
+- **Ride history and GPX export, battery health** (from 6 rides over 3 weeks).
+
+**Payments are not switched on yet.** `CFG.plus` in `js/app.js` is in `mode: 'beta'`, so the Upgrade screen lets anyone turn Plus on for free. To charge for it:
+
+1. Create a Stripe or Lemon Squeezy account (you must be 18+) and a $4.99/month and $34.99/year product.
+2. Put its checkout link in `CFG.plus.checkoutUrl` and set `mode: 'paid'`.
+3. Add a license check so only paying riders unlock Plus: Lemon Squeezy's license-key API can be called straight from the page, or Stripe needs a small server (for example a Cloudflare Worker) that confirms the subscription. Without this step anyone could still unlock Plus.
+4. Before charging, move the map, routing, elevation and weather services to paid plans (see Data sources).
+
 ## How the range is worked out
 
 Physics, not guesswork (see `js/model.js`): rolling resistance for your tyre size, air drag at your speed (with head or tail wind), climbing and descending, motor efficiency, regen braking, pedal help on e-bikes (capped at what a casual rider puts in), a stop-and-go allowance, cold-battery loss, battery age and the reserve you keep. Roads are taken as 25% longer than a straight line for the range halo; trips use the real route.

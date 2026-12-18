@@ -65,6 +65,9 @@
       // half that, and real roads wind about, so only part of it is head-on or behind you.
       windMs: wx ? wx.windMph * MPH * 0.5 * 0.8 : 0,
       windFrom: wx ? wx.windDir : 0,
+      // Plus "My Real Range": how much more (or less) this rider really uses than the maths
+      // predicts, learned from their logged rides. 1 = no correction.
+      calib: Number.isFinite(s.calib) && s.calib >= 0.5 && s.calib <= 2 ? s.calib : 1,
     };
     p.cold = coldFactor(p.tempC);
     p.health = AGE[s.age] ?? 1;
@@ -96,7 +99,7 @@
     const pedal = p.share < 1 ? Math.min((1 - p.share) * mech, RIDER_W * distM / p.vms) : 0;
     const batt = mech >= 0 ? (mech - pedal) / p.eta : mech * p.regen;
     const idle = p.idleW * distM / p.vms;
-    return (batt + idle) / 3600;
+    return (batt + idle) / 3600 * (p.calib || 1);
   }
 
   // Where the battery runs out along each straight ray from the start.

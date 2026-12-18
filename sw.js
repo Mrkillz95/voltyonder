@@ -1,6 +1,6 @@
 // VoltYonder offline support: keeps the app itself available with no signal.
 // Maps, routes, elevation and weather always come fresh from the network.
-const CACHE = 'voltyonder-v12';
+const CACHE = 'voltyonder-v14';
 const SHELL = [
   './',
   'index.html',
@@ -8,6 +8,7 @@ const SHELL = [
   'js/vehicles.js',
   'js/model.js',
   'js/app.js',
+  'js/plus.js',
   'vendor/leaflet/leaflet.js',
   'vendor/leaflet/leaflet.css',
   'manifest.webmanifest',

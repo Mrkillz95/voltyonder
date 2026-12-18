@@ -42,6 +42,9 @@
     <button id="layerBtn" class="fab" aria-label="Change map style">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 5-9 5-9-5z"/><path d="m3 14 9 5 9-5"/></svg>
     </button>
+    <button id="chargeBtn" class="fab" aria-label="Show charging spots" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>
+    </button>
     <button id="locBtn" class="fab" aria-label="Go to my location">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
     </button>
@@ -88,6 +91,8 @@
   </section>
 
   <p id="status" role="status" aria-live="polite"></p>
+
+  <section id="plusBox" class="plusbox" aria-label="VoltYonder Plus"></section>
 
   <section id="conds" class="conds"></section>
 
@@ -169,9 +174,14 @@
     </label>
     <label class="check wide"><input id="setWeather" type="checkbox"> Use live weather (cold and wind cut range)</label>
   </div>
+  <div id="alertPrefs" class="grid" hidden>
+    <label class="check"><input id="alVoice" type="checkbox"> Speak ride alerts</label>
+    <label class="check"><input id="alVibrate" type="checkbox"> Vibrate for alerts</label>
+  </div>
   <div class="btnrow">
     <button type="button" id="editSpecs">Edit vehicle specs</button>
     <button type="button" id="changeVeh">Change vehicle</button>
+    <button type="button" data-act="plus">VoltYonder Plus</button>
     <button type="button" id="install" class="primary" hidden>Install app</button>
   </div>
   <p id="specSrc" class="hint" hidden></p>
@@ -184,11 +194,61 @@
   <button type="button" id="resetAll" class="link danger">Reset VoltYonder</button>
 </dialog>
 
+<dialog id="plusDlg" aria-labelledby="plusTitle">
+  <div class="dhead"><h2 id="plusTitle">VoltYonder Plus</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <p class="plusprice"><b id="plusMonthly">$4.99</b> a month, or <b id="plusYearly">$34.99</b> a year</p>
+  <ul class="plusfeat">
+    <li><b>My Real Range</b>Learns from your rides and tunes every estimate to you, your bike and how you ride.</li>
+    <li><b>Live ride alerts</b>Spoken low-battery and “turn back now” warnings while you ride.</li>
+    <li><b>Battery-saver routes</b>Compares up to 3 routes and picks the one that uses the least battery.</li>
+    <li><b>Charging spots</b>Places to charge an e-bike or scooter, on the map.</li>
+    <li><b>Saved places and commute check</b>Home and work saved, and how many days your commute lasts on one charge.</li>
+    <li><b>Garage</b>Keep all your rides and switch between them in one tap.</li>
+    <li><b>Ride planner</b>Your range for a later ride, using the forecast temperature and wind.</li>
+    <li><b>Ride history and GPX export</b>Every ride saved, ready to export to Strava and other apps.</li>
+    <li><b>Battery health</b>See how much capacity your battery has lost over time.</li>
+  </ul>
+  <p id="plusNote" class="hint"></p>
+  <button type="button" id="plusGo" class="primary">Start free beta</button>
+  <button type="button" id="plusOff" class="link" hidden>Turn Plus off on this device</button>
+</dialog>
+
+<dialog id="endRideDlg" aria-labelledby="endTitle">
+  <h2 id="endTitle">Ride finished</h2>
+  <p id="endSummary"></p>
+  <div class="row"><label for="endBatt">What does your battery show now?</label><output id="endBattOut" for="endBatt"></output></div>
+  <div class="cell"><input id="endBatt" type="range" min="0" max="100" step="1"></div>
+  <p class="hint">This is how VoltYonder learns your real range, so the closer the better.</p>
+  <button type="button" id="endSave" class="primary">Save ride</button>
+  <button type="button" id="endDiscard" class="link danger">Discard this ride</button>
+</dialog>
+
+<dialog id="ridesDlg" aria-labelledby="ridesTitle">
+  <div class="dhead"><h2 id="ridesTitle">Your rides</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div id="ridesBody"></div>
+</dialog>
+
+<dialog id="planDlg" aria-labelledby="planTitle">
+  <div class="dhead"><h2 id="planTitle">Plan a ride</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <p class="hint">See your range for later, with the forecast temperature and wind where you are.</p>
+  <div class="grid">
+    <label>Day<select id="planDay"></select></label>
+    <label>Time<select id="planHour"></select></label>
+  </div>
+  <p id="planPreview" class="hint"></p>
+  <button type="button" id="planApply" class="primary">Show my range then</button>
+</dialog>
+
+<div id="alertBar" role="alert" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/vehicles.js"></script>
 <script src="js/model.js"></script>
 <script src="js/app.js"></script>
+<script src="js/plus.js"></script>
 </body>
 </html>
