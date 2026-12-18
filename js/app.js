@@ -793,7 +793,8 @@
     let brand = '';
     for (const v of list) {
       if (v.brand !== brand) { brand = v.brand; html += `<h3>${esc(groupName(brand))}</h3>`; }
-      const bits = [`${v.wh} Wh`, `${v.mph} mph`, v.mi ? `${v.mi} mi claimed` : ''].filter(Boolean).join(' · ');
+      const est = (v.flags || '').includes('e');
+      const bits = [`${v.wh} Wh${est ? ' (estimated)' : ''}`, `${v.mph} mph`, v.mi ? `${v.mi} mi claimed` : ''].filter(Boolean).join(' · ');
       html += `<button type="button" data-pick="${esc(v.id)}" aria-current="${v.id === S.vehicleId}"><b>${esc(v.model)}</b><small>${bits}</small></button>`;
     }
     $('#pickList').innerHTML = html;
@@ -899,7 +900,9 @@
     try { host = v?.src ? new URL(v.src).hostname.replace(/^www\./, '') : ''; } catch { /* not a URL */ }
     src.hidden = !v;
     if (v) {
-      src.innerHTML = host
+      src.innerHTML = (v.flags || '').includes('e')
+        ? `Some specs for ${esc(vname(v))} are estimates, because the maker doesn't publish them. Check the label on your battery (volts and Ah) and use Edit vehicle specs if it differs.`
+        : host
         ? `Specs for ${esc(vname(v))} from <a href="${esc(v.src)}" target="_blank" rel="noopener">${esc(host)}</a>. Something wrong? Use Edit vehicle specs.`
         : `Specs for ${esc(vname(v))} are typical figures. If yours differ, use Edit vehicle specs.`;
     }

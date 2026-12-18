@@ -23,7 +23,8 @@
     ],
     // Electric dirt bikes (flag x, e.g. Sur-Ron): no pedals, ridden well below their top speed.
     moto: [
-      { id: 'eco', label: 'Eco', speed: v => Math.min(v.mph, Math.max(15, v.mph * 0.45)) },
+      // Eco: 45% of top speed, but at least 15 mph on fast bikes; always slower than Normal.
+      { id: 'eco', label: 'Eco', speed: v => Math.max(v.mph * 0.45, Math.min(15, v.mph * 0.55)) },
       { id: 'normal', label: 'Normal', speed: v => v.mph * 0.62 },
       { id: 'sport', label: 'Sport', speed: v => v.mph * 0.8 },
     ],
