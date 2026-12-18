@@ -377,7 +377,8 @@
       const cum = [0];
       for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + M.dist(line[i - 1], line[i]));
       const pts = V.resample(line, cum, 150);
-      const el = V.smooth(pts, await V.elevations(pts), Math.max(150, 2 * pts[1].d));
+      let el;
+      try { el = V.smooth(pts, await V.elevations(pts), Math.max(150, 2 * pts[1].d)); } catch { el = pts.map(() => 0); }
       if (k === commuteFor) commute = { pts, el };
     } catch {
       if (k === commuteFor) commute = { error: true };

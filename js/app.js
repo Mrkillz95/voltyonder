@@ -13,6 +13,7 @@
     },
     route: (a, b, alts) => `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${a.lon.toFixed(6)},${a.lat.toFixed(6)};${b.lon.toFixed(6)},${b.lat.toFixed(6)}?overview=full&geometries=geojson${alts ? '&alternatives=3' : ''}`,
     elevation: pts => `https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p => p.lat.toFixed(5)).join(',')}&longitude=${pts.map(p => p.lon.toFixed(5)).join(',')}`,
+    elevationBackup: pts => `https://api.open-elevation.com/api/v1/lookup?locations=${pts.map(p => p.lat.toFixed(5) + ',' + p.lon.toFixed(5)).join('|')}`,
     weather: p => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&current=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&temperature_unit=fahrenheit`,
     forecast: p => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&temperature_unit=fahrenheit&forecast_days=7&timezone=auto`,
     // Public OpenStreetMap search servers; tried in turn because they're often busy.
@@ -214,26 +215,43 @@
   // ---------- outside data
   // Elevation is looked up on a ~100 m grid (the data's own resolution), each spot only once,
   // which keeps us well inside the free service's per-minute limit.
+  // Hill data is remembered on this device, so the same spots are never looked up twice.
+  const ELEV_KEY = 'voltyonder.elev.v1';
   const elevCache = new Map();
+  try { for (const [k, v] of JSON.parse(localStorage.getItem(ELEV_KEY) || '[]')) elevCache.set(k, v); } catch { /* none saved */ }
+  let elevSaveT = 0;
+  function keepElev() {
+    clearTimeout(elevSaveT);
+    elevSaveT = setTimeout(() => {
+      try { localStorage.setItem(ELEV_KEY, JSON.stringify([...elevCache].slice(-20000))); } catch { /* storage full */ }
+    }, 2000);
+  }
   const ekey = p => p.lat.toFixed(3) + ',' + p.lon.toFixed(3);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+  // Hill-data services, tried in turn. One that's busy or over its limit is left alone for a while.
+  const ELEV_SOURCES = [
+    { name: 'open-meteo', url: CFG.elevation, read: r => r.elevation },
+    { name: 'open-elevation', url: CFG.elevationBackup, read: r => r.results?.map(x => x.elevation) },
+  ];
+  const elevBusyUntil = {};
   async function elevBatch(keys) {
     const pts = keys.map(k => { const [lat, lon] = k.split(',').map(Number); return { lat, lon }; });
-    for (let attempt = 0; ; attempt++) {
+    let lastErr = null;
+    for (const src of ELEV_SOURCES) {
+      if (Date.now() < (elevBusyUntil[src.name] || 0)) continue;
       try {
-        const r = await getJSON(CFG.elevation(pts));
-        if (!Array.isArray(r.elevation)) throw new Error('No elevation data');
-        keys.forEach((k, j) => { if (Number.isFinite(r.elevation[j])) elevCache.set(k, r.elevation[j]); });
-        if (attempt > 0) status();
+        const vals = src.read(await getJSON(src.url(pts), null, 15000));
+        if (!Array.isArray(vals) || vals.length !== keys.length) throw new Error('No elevation data');
+        keys.forEach((k, j) => { if (Number.isFinite(vals[j])) elevCache.set(k, vals[j]); });
+        keepElev();
         return;
       } catch (err) {
-        const wait = err.status === 429 ? Math.max(err.retryAfter, 5) : 0;
-        if (attempt > 0 || !wait || wait > 30) throw err;
-        status(`The elevation service is busy, trying again in ${wait} s…`, 'busy');
-        await sleep(wait * 1000);
+        lastErr = err;
+        elevBusyUntil[src.name] = Date.now() + (err.status === 429 ? Math.max(err.retryAfter || 0, 300) : 60) * 1000;
       }
     }
+    throw lastErr || new Error('Hill data is busy');
   }
 
   async function elevations(pts) {
@@ -596,8 +614,15 @@
     renderTrip();
     $('#panel').scrollTop = 0;
     try {
-      const r = await getJSON(CFG.route(o, dest, plusOn()));
-      if (r.code !== 'Ok' || !r.routes?.length) throw new Error(r.message || 'No route');
+      let r;
+      try {
+        r = await getJSON(CFG.route(o, dest, plusOn()));
+      } catch (e) {
+        if (e.status === 400) throw Object.assign(e, { noRoute: true });
+        await sleep(1200);
+        r = await getJSON(CFG.route(o, dest, false));
+      }
+      if (r.code !== 'Ok' || !r.routes?.length) throw Object.assign(new Error(r.message || 'No route'), { noRoute: true });
       // Plus asks for up to 3 routes and picks the one that uses the least battery.
       const alts = [];
       for (const rt of r.routes.slice(0, plusOn() ? 3 : 1)) {
@@ -605,8 +630,14 @@
         const lineCum = [0];
         for (let i = 1; i < line.length; i++) lineCum.push(lineCum[i - 1] + M.dist(line[i - 1], line[i]));
         const pts = resample(line, lineCum, 200);
-        const el = smooth(pts, await elevations(pts), Math.max(150, 2 * pts[1].d));
-        alts.push({ line, lineCum, pts, el });
+        let el, flat = false;
+        try {
+          el = smooth(pts, await elevations(pts), Math.max(150, 2 * pts[1].d));
+        } catch {
+          el = pts.map(() => 0); // hill data busy: still give the route, as if flat
+          flat = true;
+        }
+        alts.push({ line, lineCum, pts, el, flat });
       }
       if (tok !== tripTok) return;
       const p0 = prof();
@@ -618,7 +649,7 @@
     } catch (err) {
       console.warn('VoltYonder: route failed', err);
       if (tok !== tripTok) return;
-      trip = { dest, o, error: true };
+      trip = { dest, o, error: true, noRoute: !!err.noRoute, offline: !navigator.onLine };
       renderTrip();
     }
   }
@@ -697,7 +728,10 @@
       return;
     }
     if (trip.error || !trip.r) {
-      box.innerHTML = head + '<p class="tline warn">Couldn’t get a bike route there. Check your connection, or pick a spot nearer a road or path.</p>' +
+      const why = trip.offline ? 'You seem to be offline. Check your connection and try again.'
+        : trip.noRoute ? 'There’s no bike route to that exact spot (it may be on a highway or private land). Tap the map nearer a street or path.'
+        : 'The route server isn’t answering right now. Try again in a moment.';
+      box.innerHTML = head + `<p class="tline warn">${why}</p>` +
         '<div class="btnrow"><button type="button" data-act="retry-trip">Try again</button></div>';
       return;
     }
@@ -721,6 +755,7 @@
         lines.push(['bad', `Not enough to ride back: you’d run out about ${mi(r.backDeadM)} mi from your start. Charge at your destination.`]);
       }
     }
+    if (trip.flat) lines.push(['warn', 'Hill data is busy right now, so this route is worked out as if it were flat. Hills will use more battery.']);
     const steep = Math.round(r.maxUp * 100);
     if (r.maxUp > p.maxGrade * 0.85) {
       lines.push(['warn', `Steepest climb is about ${steep}%, near the limit for your ${M.isMoto(v) ? 'bike' : v.type === 'ebike' ? 'e-bike' : 'scooter'} (about ${Math.round(p.maxGrade * 100)}%). Expect to slow right down${M.isMoto(v) ? '' : v.type === 'ebike' ? ' and pedal hard' : ', or walk it'}.`]);
@@ -748,7 +783,7 @@
       choices +
       '<p id="live" class="tline live" hidden></p>' +
       '<svg id="profile" role="img" aria-label="Elevation and battery along the route"></svg>' +
-      `<div class="legend"><span><i style="background:var(--accent)"></i>Battery left</span><span><i style="background:var(--muted)"></i>Elevation ${ft(Math.min(...trip.el))}–${ft(Math.max(...trip.el))} ft</span></div>`;
+      `<div class="legend"><span><i style="background:var(--accent)"></i>Battery left</span>${trip.flat ? '' : `<span><i style="background:var(--muted)"></i>Elevation ${ft(Math.min(...trip.el))}–${ft(Math.max(...trip.el))} ft</span>`}</div>`;
     drawChart(p);
     liveTrip();
   }
