@@ -92,6 +92,8 @@
     v.words = [...q.split(' '), norm(v.brand).replace(/ /g, ''), norm(v.model).replace(/ /g, '')];
     v.q = q + ' ' + q.replace(/ /g, '');
   }
+  // Words shop listings add that say nothing about which model it is.
+  const FILLER = new Set('electric e bike bikes ebike ebikes scooter scooters kickscooter kick for adult adults teen teens with and the new off road dirt moto motorcycle commuter folding foldable fat tire tires long range mph mile miles motor'.split(' '));
   // A typed word matches the start of a vehicle's word. Numbers match whole: "4" finds
   // "Scooter 4" and "4 Pro" but not a 474 Wh battery.
   const hit = (v, w) => v.words.some(x => /^\d+$/.test(w)
@@ -760,6 +762,15 @@
     // Word starts first; only if nothing matches that way, any part of the name.
     let list = ofType.filter(v => words.every(w => hit(v, w)));
     if (!list.length) list = ofType.filter(v => words.every(w => v.q.includes(w)));
+    // Shop listings add words we don't use ("2026", "Electric E-Moto"): show the closest models.
+    let closest = false;
+    const core = words.filter(w => !FILLER.has(w));
+    if (!list.length && words.length > 1 && core.length) {
+      const score = v => core.filter(w => hit(v, w)).length;
+      const best = Math.max(...ofType.map(score));
+      const need = core.length === 1 ? 1 : Math.max(2, Math.ceil(core.length / 2));
+      if (best >= need) { list = ofType.filter(v => score(v) === best); closest = true; }
+    }
     const kind = pickType === 'ebike' ? 'e-bikes' : 'scooters';
     const models = ofType.filter(v => v.brand !== 'Generic');
     let html;
@@ -772,7 +783,7 @@
         `<div class="brands">${brands.map(([b, n]) => `<button type="button" class="bchip" data-brand="${esc(b)}">${esc(groupName(b))} <small>${n}</small></button>`).join('')}</div>`;
       list = ofType.filter(v => v.brand === 'Generic');
     } else if (list.length) {
-      html = `<p class="count">${list.length} match${list.length === 1 ? '' : 'es'}</p>`;
+      html = `<p class="count">${closest ? 'Closest matches' : `${list.length} match${list.length === 1 ? '' : 'es'}`}</p>`;
     } else {
       html = '<p class="none">No model matches that. Pick by battery size below (it’s printed on the battery, like “36V 10Ah”), or enter your own specs.</p>';
       list = ofType.filter(v => v.brand === 'Generic');

@@ -3373,6 +3373,7 @@
     ["sur-ron-light-bee-x-2026-72v-35ah", "b", "Sur-Ron", "Light Bee X 2026 (72V 35Ah)", 72, 2520, 5000, 50, 130, 46.6, 19, "rx", "https://nationalpowersports.net/modelinfomodalNew.cshtml?id=3418"],
     ["sur-ron-ultra-bee", "b", "Sur-Ron", "Ultra Bee", 74, 4070, 6250, 56, 187, 87, 19, "x", "https://ampdbros.com.au/pages/surron-ultra-bee-specifications"],
     ["sur-ron-storm-bee", "b", "Sur-Ron", "Storm Bee", 90, 4320, 10000, 68, 278, 62, 21, "x", "https://ampdbros.com.au/pages/surron-storm-bee-specifications"],
+    ["sur-ron-ultra-bee-hp-sw", "b", "Sur-Ron", "Ultra Bee HP SW", 74, 4440, 10500, 59, 195, 87, 19, "x", "https://riderguide.com/ridefinder/surron-ultra-bee-hp-sw/"],
   ];
   window.VEHICLES = rows.map(([id, t, brand, model, volts, wh, w, mph, lb, mi, wheel, flags, src]) =>
     ({ id, type: t === 's' ? 'scooter' : 'ebike', brand, model, volts, wh, w, mph, lb, mi, wheel, flags, src }));

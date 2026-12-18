@@ -55923,5 +55923,23 @@
   "sla": false,
   "moto": true,
   "src": "https://ampdbros.com.au/pages/surron-storm-bee-specifications"
+ },
+ {
+  "type": "ebike",
+  "brand": "Sur-Ron",
+  "model": "Ultra Bee HP SW",
+  "volts": 74,
+  "wh": 4440,
+  "w": 10500,
+  "mph": 59,
+  "lb": 195,
+  "mi": 87,
+  "wheel": 19,
+  "regen": false,
+  "fat": false,
+  "mid": false,
+  "sla": false,
+  "moto": true,
+  "src": "https://riderguide.com/ridefinder/surron-ultra-bee-hp-sw/"
  }
 ]
