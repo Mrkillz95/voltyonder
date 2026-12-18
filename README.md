@@ -29,7 +29,7 @@ Plus features live in `js/plus.js` and run entirely on the rider's device (saved
 1. Create a Stripe or Lemon Squeezy account (you must be 18+) and a $4.99/month and $34.99/year product.
 2. Put its checkout link in `CFG.plus.checkoutUrl` and set `mode: 'paid'`.
 3. Add a license check so only paying riders unlock Plus: Lemon Squeezy's license-key API can be called straight from the page, or Stripe needs a small server (for example a Cloudflare Worker) that confirms the subscription. Without this step anyone could still unlock Plus.
-4. Before charging, replace the bike-route server (see Data sources). Everything else already allows paid apps.
+4. Every service in Data sources already allows paid apps, so nothing needs swapping first.
 
 ## How the range is worked out
 
@@ -55,9 +55,9 @@ VoltYonder uses **only free services**, chosen so the app may charge for Plus: n
 | Weather | MET Norway Locationforecast | Yes (CC BY 4.0) | "Data from MET Norway"; under 20 requests a second in total, otherwise a caching proxy is needed |
 | Place search | Photon by komoot | Yes, fair use | — |
 | Charging spots | Overpass by Private.coffee | Yes ("including commercial use") | Tell them before going over 10 requests a second |
-| Bike routes | FOSSGIS OSRM (routing.openstreetmap.de) | **Only while Plus is free**: paid use is barred when routing is an essential part of the app | Replacement still to choose |
+| Bike routes | BRouter public server (brouter.de), trekking profile | No published terms, so nothing forbids it; the owner could still limit heavy use | One request at a time; Plus alternatives are fetched after the main route |
 
-Removed because their terms bar paid apps: Open-Meteo (hills and weather), CARTO (dark map), CyclOSM (bike-lane map) and the FOSSGIS Overpass server.
+Removed because their terms bar paid apps: Open-Meteo (hills and weather), CARTO (dark map), CyclOSM (bike-lane map) and the FOSSGIS route and Overpass servers.
 
 ### Vehicle specs
 

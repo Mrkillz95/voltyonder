@@ -11,7 +11,8 @@
       // The dark map is the street map with its colours flipped on this device (no extra service).
       dark: { label: 'Dark map', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, cls: 'tiles-dark', attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
     },
-    route: (a, b, alts) => `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${a.lon.toFixed(6)},${a.lat.toFixed(6)};${b.lon.toFixed(6)},${b.lat.toFixed(6)}?overview=full&geometries=geojson${alts ? '&alternatives=3' : ''}`,
+    // Bike routes: BRouter's public server (free, no key). idx 0 is the best route, 1-3 are alternatives.
+    route: (a, b, idx = 0) => `https://brouter.de/brouter?lonlats=${a.lon.toFixed(6)},${a.lat.toFixed(6)}|${b.lon.toFixed(6)},${b.lat.toFixed(6)}&profile=trekking&alternativeidx=${idx}&format=geojson`,
     // Hill data: AWS Terrain Tiles, free open data (paid apps allowed, no daily limit). Each PNG tile
     // stores the height of every pixel in its colours.
     terrain: (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`,
@@ -676,42 +677,60 @@
     routeLine.remove(); deadLine.remove(); deadMark.remove();
     renderTrip();
     $('#panel').scrollTop = 0;
-    try {
-      let r;
+    // One request at a time: the free route server is shared, and a route takes it a few seconds.
+    const fetchRoute = async idx => {
       try {
-        r = await getJSON(CFG.route(o, dest, plusOn()));
+        return await getJSON(CFG.route(o, dest, idx), null, 30000);
       } catch (e) {
-        if (e.status === 400) throw Object.assign(e, { noRoute: true });
-        await sleep(1200);
-        r = await getJSON(CFG.route(o, dest, false));
+        if (e.status === 400) throw Object.assign(e, { noRoute: true }); // no road or path near one end
+        if (idx) throw e;
+        await sleep(1500);
+        return getJSON(CFG.route(o, dest, idx), null, 30000);
       }
-      if (r.code !== 'Ok' || !r.routes?.length) throw Object.assign(new Error(r.message || 'No route'), { noRoute: true });
-      // Plus asks for up to 3 routes and picks the one that uses the least battery.
-      const alts = [];
-      for (const rt of r.routes.slice(0, plusOn() ? 3 : 1)) {
-        const line = rt.geometry.coordinates.map(([lon, lat]) => ({ lat, lon }));
-        const lineCum = [0];
-        for (let i = 1; i < line.length; i++) lineCum.push(lineCum[i - 1] + M.dist(line[i - 1], line[i]));
-        const pts = resample(line, lineCum, 200);
-        let el, flat = false;
+    };
+    const toAlt = async r => {
+      const f = r?.features?.[0];
+      const coords = f?.geometry?.coordinates;
+      if (!coords?.length) throw Object.assign(new Error('No route'), { noRoute: true });
+      const line = coords.map(([lon, lat]) => ({ lat, lon }));
+      const lineCum = [0];
+      for (let i = 1; i < line.length; i++) lineCum.push(lineCum[i - 1] + M.dist(line[i - 1], line[i]));
+      const pts = resample(line, lineCum, 200);
+      let el, flat = false;
+      try {
+        el = smooth(pts, await elevations(pts), Math.max(150, 2 * pts[1].d));
+      } catch {
+        el = pts.map(() => 0); // hill data unavailable: still give the route, as if flat
+        flat = true;
+      }
+      return { line, lineCum, pts, el, flat, sig: `${coords.length}:${f.properties?.['track-length']}` };
+    };
+    try {
+      const first = await toAlt(await fetchRoute(0));
+      if (tok !== tripTok) return;
+      trip = { dest, o, alts: [first], sel: 0, ...first, moreLoading: plusOn() };
+      update();
+      fitTrip();
+      if (!plusOn()) return;
+      // Plus: look at up to 2 other routes and switch to the one that uses the least battery.
+      const alts = [first];
+      for (const idx of [1, 2]) {
         try {
-          el = smooth(pts, await elevations(pts), Math.max(150, 2 * pts[1].d));
-        } catch {
-          el = pts.map(() => 0); // hill data busy: still give the route, as if flat
-          flat = true;
-        }
-        alts.push({ line, lineCum, pts, el, flat });
+          const a = await toAlt(await fetchRoute(idx));
+          if (tok !== tripTok) return;
+          if (!alts.some(b => b.sig === a.sig)) alts.push(a);
+        } catch { break; }
       }
       if (tok !== tripTok) return;
       const p0 = prof();
       const used = a => M.trip(p0, a.pts, a.el).outWh;
-      const sel = alts.reduce((best, a, i) => used(a) < used(alts[best]) - 0.5 ? i : best, 0);
-      trip = { dest, o, alts, sel, ...alts[sel] };
+      const sel = trip.userPicked ? trip.sel : alts.reduce((best, a, i) => used(a) < used(alts[best]) - 0.5 ? i : best, 0);
+      trip = { ...trip, alts, sel, ...alts[sel], moreLoading: false };
       update();
-      fitTrip();
     } catch (err) {
       console.warn('VoltYonder: route failed', err);
       if (tok !== tripTok) return;
+      if (trip?.alts?.length) { trip = { ...trip, moreLoading: false }; return update(); }
       trip = { dest, o, error: true, noRoute: !!err.noRoute, offline: !navigator.onLine };
       renderTrip();
     }
@@ -744,7 +763,7 @@
 
   function pickAlt(i) {
     if (!trip?.alts?.[i]) return;
-    trip = { ...trip, ...trip.alts[i], sel: i };
+    trip = { ...trip, ...trip.alts[i], sel: i, userPicked: true };
     update();
   }
 
@@ -836,7 +855,10 @@
         const save = i !== least ? '' : uses.length > 1 ? ` · saves ${pct(Math.max(...uses.map(x => x.outWh)) / p.whPerPct - u.outWh / p.whPerPct)}` : '';
         return `<button type="button" role="radio" data-act="pick-alt" data-i="${i}" aria-checked="${i === trip.sel}"><b>${name}</b><small>${mi(u.distM)} mi · uses ${pct(u.outWh / p.whPerPct)}${save}</small></button>`;
       }).join('') + '</div>';
-    } else if (!plusOn()) {
+    }
+    if (trip.moreLoading) {
+      choices += '<p class="tline busy">Checking other routes for one that saves battery…</p>';
+    } else if (!plusOn() && !(trip.alts?.length > 1)) {
       choices = '<p class="tline tease">Plus compares up to 3 routes and picks the one that uses the least battery. <button type="button" class="link" data-act="plus">See Plus</button></p>';
     }
     box.innerHTML = head +

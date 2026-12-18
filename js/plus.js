@@ -371,9 +371,10 @@
     commute = { loading: true };
     renderBox();
     try {
-      const r = await V.getJSON(CFG.route(home, work, false));
-      if (r.code !== 'Ok' || !r.routes?.length) throw new Error('No route');
-      const line = r.routes[0].geometry.coordinates.map(([lon, lat]) => ({ lat, lon }));
+      const r = await V.getJSON(CFG.route(home, work, 0), null, 30000);
+      const coords = r?.features?.[0]?.geometry?.coordinates;
+      if (!coords?.length) throw new Error('No route');
+      const line = coords.map(([lon, lat]) => ({ lat, lon }));
       const cum = [0];
       for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + M.dist(line[i - 1], line[i]));
       const pts = V.resample(line, cum, 150);
