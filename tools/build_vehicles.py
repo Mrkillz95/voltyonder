@@ -23,7 +23,7 @@ OUT = ROOT / 'js' / 'vehicles.js'
 # (tiny batteries) and hyper-scooters / off-road e-bikes (huge ones).
 LIMITS = {
     'scooter': dict(volts=(12, 100), wh=(20, 6000), w=(80, 20000), mph=(5, 85), lb=(5, 220)),
-    'ebike': dict(volts=(12, 84), wh=(80, 4000), w=(100, 8000), mph=(8, 50), lb=(15, 210)),
+    'ebike': dict(volts=(12, 84), wh=(80, 4000), w=(50, 8000), mph=(5, 50), lb=(15, 210)),
 }
 
 

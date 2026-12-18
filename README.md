@@ -4,7 +4,7 @@ How far will your e-bike or e-scooter battery take you? VoltYonder uses your GPS
 
 ## What it does
 
-- **Pick your ride.** About 2,700 models: 800+ e-scooters from 97 brands and 1,850+ e-bikes from 167 brands (Segway-Ninebot, Xiaomi, Gotrax, Dualtron, Apollo, Phantomgogo, Rad Power Bikes, Aventon, Lectric, Trek, Specialized, Gazelle, Decathlon and many more). Anything not listed is covered by "pick by battery size" (the label on the battery, like 36V 10Ah) or your own specs.
+- **Pick your ride.** About 3,350 models: 827 e-scooters from 98 brands and 2,510 e-bikes from 179 brands (Segway-Ninebot, Xiaomi, Gotrax, Dualtron, Apollo, Phantomgogo, Rad Power Bikes, Aventon, Lectric, Super73, Trek, Specialized, Orbea, Merida, Focus, Haibike, Pedego, Gazelle, Decathlon and many more). Anything not listed is covered by "pick by battery size" (the label on the battery, like 36V 10Ah) or your own specs.
 - **Range halo.** A shape on the map showing how far you can ride one way (blue) and how far you can go and still get home (dashed). It bulges where it's downhill or downwind and shrinks toward hills and headwinds.
 - **Where to?** Search any place, or tap the map. You get a bike route, the climb, the battery you'll arrive with, whether you can get back, a warning for climbs too steep for your motor, and a battery-and-elevation chart.
 - **On the ride.** As your GPS moves along the route it updates "you'll arrive with ...". Set the battery slider to what your display shows.
@@ -39,7 +39,7 @@ Before charging for VoltYonder (the planned Plus subscription), switch these to 
 
 ### Vehicle specs
 
-Each model in `data/vehicles.json` links its source (`src`): manufacturer pages, retailers, review sites, and ERideHero's product database (about a third of the list). Battery figures were spot-checked against their sources. About 30 early entries have no source and are labelled "typical figures" in the app. Facts like specs are generally free to use, but before selling VoltYonder, check ERideHero's terms for reusing its database, or re-source those entries from manufacturers.
+Each model in `data/vehicles.json` links its source (`src`): manufacturer pages, retailers, review sites, and ERideHero's product database (about a quarter of the list). Battery figures were spot-checked against their sources. About 30 early entries have no source and are labelled "typical figures" in the app. Facts like specs are generally free to use, but before selling VoltYonder, check ERideHero's terms for reusing its database, or re-source those entries from manufacturers.
 
 To change or add vehicles, edit `data/vehicles.json`, then run `python tools/build_vehicles.py`. It rejects impossible numbers and regenerates `js/vehicles.js`. `data/aliases.json` keeps riders' saved choices working when a model is renamed.
 
