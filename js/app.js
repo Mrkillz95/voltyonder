@@ -71,11 +71,33 @@
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: settings just won't stick */ }
   }
-  const vehicle = () => S.vehicleId === 'custom' ? S.custom : VEHICLES.find(v => v.id === S.vehicleId) || null;
+  // A saved model that was renamed in the list is found through its alias.
+  const vehicle = () => S.vehicleId === 'custom' ? S.custom
+    : VEHICLES.find(v => v.id === S.vehicleId) || VEHICLES.find(v => v.id === window.VEHICLE_ALIASES?.[S.vehicleId]) || null;
 
-  // Brands A to Z, generic and rental last.
+  // Brands A to Z, rental next, "pick by battery size" last.
   const tail = b => b === 'Generic' ? 2 : b === 'Rental' ? 1 : 0;
   VEHICLES.sort((a, b) => tail(a.brand) - tail(b.brand) || a.brand.localeCompare(b.brand));
+
+  // Search: each vehicle's words (brand, nicknames, model, battery) plus squashed brand and model,
+  // so "level2" finds "Level.2" and "g30p" finds "Max G30P". v.q is a looser fallback.
+  const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const NICK = {
+    'Segway-Ninebot': 'segway ninebot kickscooter', Xiaomi: 'mi', Dualtron: 'minimotors',
+    'Rad Power Bikes': 'rad radpower', 'Pure Electric': 'pure', Rental: 'lime bird voi tier dott spin veo shared',
+    Generic: 'generic other unknown battery', Specialized: 'spesh', 'Riese & Müller': 'riese muller',
+  };
+  for (const v of VEHICLES) {
+    const q = norm(`${v.brand} ${NICK[v.brand] || ''} ${v.model} ${v.wh}wh ${v.volts}v`);
+    v.words = [...q.split(' '), norm(v.brand).replace(/ /g, ''), norm(v.model).replace(/ /g, '')];
+    v.q = q + ' ' + q.replace(/ /g, '');
+  }
+  // A typed word matches the start of a vehicle's word. Numbers match whole: "4" finds
+  // "Scooter 4" and "4 Pro" but not a 474 Wh battery.
+  const hit = (v, w) => v.words.some(x => /^\d+$/.test(w)
+    ? x === w || (x.startsWith(w) && /[a-z]/.test(x[w.length]))
+    : x.startsWith(w));
+  const groupName = b => b === 'Generic' ? 'Not listed? Pick by battery size' : b === 'Rental' ? 'Rental and shared' : b;
 
   // ---------- map
   const map = L.map('map', { worldCopyJump: true }).setView([39.8, -98.6], 4);
@@ -733,14 +755,35 @@
   }
 
   function renderPick() {
-    const words = $('#pickQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const list = VEHICLES.filter(v => v.type === pickType && words.every(w => `${v.brand} ${v.model}`.toLowerCase().includes(w)));
-    let html = '', brand = '';
-    for (const v of list) {
-      if (v.brand !== brand) { brand = v.brand; html += `<h3>${esc(brand)}</h3>`; }
-      html += `<button type="button" data-pick="${v.id}" aria-current="${v.id === S.vehicleId}"><b>${esc(v.model)}</b><small>${v.wh} Wh · ${v.mph} mph · ${v.mi} mi claimed</small></button>`;
+    const words = norm($('#pickQ').value).split(' ').filter(Boolean);
+    const ofType = VEHICLES.filter(v => v.type === pickType);
+    // Word starts first; only if nothing matches that way, any part of the name.
+    let list = ofType.filter(v => words.every(w => hit(v, w)));
+    if (!list.length) list = ofType.filter(v => words.every(w => v.q.includes(w)));
+    const kind = pickType === 'ebike' ? 'e-bikes' : 'scooters';
+    const models = ofType.filter(v => v.brand !== 'Generic');
+    let html;
+    if (!words.length) {
+      // No search yet: a tap-able brand list instead of thousands of rows.
+      const count = new Map();
+      for (const v of models) count.set(v.brand, (count.get(v.brand) || 0) + 1);
+      const brands = [...count].sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' }));
+      html = `<p class="count">${models.length} ${kind} from ${brands.length} brands. Search above, or tap a brand:</p>` +
+        `<div class="brands">${brands.map(([b, n]) => `<button type="button" class="bchip" data-brand="${esc(b)}">${esc(groupName(b))} <small>${n}</small></button>`).join('')}</div>`;
+      list = ofType.filter(v => v.brand === 'Generic');
+    } else if (list.length) {
+      html = `<p class="count">${list.length} match${list.length === 1 ? '' : 'es'}</p>`;
+    } else {
+      html = '<p class="none">No model matches that. Pick by battery size below (it’s printed on the battery, like “36V 10Ah”), or enter your own specs.</p>';
+      list = ofType.filter(v => v.brand === 'Generic');
     }
-    $('#pickList').innerHTML = html || '<p class="none">Nothing matches. Try just the brand, or enter your own specs below.</p>';
+    let brand = '';
+    for (const v of list) {
+      if (v.brand !== brand) { brand = v.brand; html += `<h3>${esc(groupName(brand))}</h3>`; }
+      const bits = [`${v.wh} Wh`, `${v.mph} mph`, v.mi ? `${v.mi} mi claimed` : ''].filter(Boolean).join(' · ');
+      html += `<button type="button" data-pick="${esc(v.id)}" aria-current="${v.id === S.vehicleId}"><b>${esc(v.model)}</b><small>${bits}</small></button>`;
+    }
+    $('#pickList').innerHTML = html;
   }
   $('#pickQ').addEventListener('input', renderPick);
 
@@ -749,6 +792,8 @@
     if (t) { pickType = t.dataset.type; showStep('pick'); return; }
     const g = e.target.closest('[data-go]');
     if (g) { showStep(g.dataset.go); return; }
+    const bc = e.target.closest('[data-brand]');
+    if (bc) { $('#pickQ').value = bc.dataset.brand; renderPick(); $('#pickList').scrollTop = 0; return; }
     const pk = e.target.closest('[data-pick]');
     if (pk) { S.vehicleId = pk.dataset.pick; save(); showStep('you'); }
   });
@@ -836,6 +881,15 @@
     $('#setAge').value = S.age;
     $('#setMap').value = S.map;
     $('#setWeather').checked = S.weather;
+    const v = vehicle(), src = $('#specSrc');
+    let host = '';
+    try { host = v?.src ? new URL(v.src).hostname.replace(/^www\./, '') : ''; } catch { /* not a URL */ }
+    src.hidden = !v;
+    if (v) {
+      src.innerHTML = host
+        ? `Specs for ${esc(vname(v))} from <a href="${esc(v.src)}" target="_blank" rel="noopener">${esc(host)}</a>. Something wrong? Use Edit vehicle specs.`
+        : `Specs for ${esc(vname(v))} are typical figures. If yours differ, use Edit vehicle specs.`;
+    }
     setDlg.showModal();
   });
   setDlg.addEventListener('click', e => {

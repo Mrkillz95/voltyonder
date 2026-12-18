@@ -55,7 +55,9 @@
     };
     p.cold = coldFactor(p.tempC);
     p.health = AGE[s.age] ?? 1;
-    p.fullWh = v.wh * 0.9 * p.health * p.cold; // BMS cut-off leaves ~10% unusable
+    // Lithium: the BMS cut-off leaves ~10% unusable. Lead-acid (flag s) gives only ~55% of its
+    // label under scooter-sized loads.
+    p.fullWh = v.wh * (flags.includes('s') ? 0.55 : 0.9) * p.health * p.cold;
     p.whPerPct = p.fullWh / 100;
     p.availWh = Math.max(0, p.fullWh * (s.battery - s.reserve) / 100);
     p.battery = s.battery;

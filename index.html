@@ -116,7 +116,7 @@
     <input id="pickQ" type="search" placeholder="Search brand or model" autocomplete="off" aria-label="Search brand or model">
     <div id="pickList" class="picklist"></div>
     <button type="button" class="link" data-go="custom">Not listed? Enter your own specs</button>
-    <p class="fine">Specs are rounded from makers' listings. You can edit them any time.</p>
+    <p class="fine">Specs come from makers, retailers and review sites. You can edit them any time.</p>
   </section>
 
   <section data-step="custom" hidden>
@@ -174,11 +174,12 @@
     <button type="button" id="changeVeh">Change vehicle</button>
     <button type="button" id="install" class="primary" hidden>Install app</button>
   </div>
+  <p id="specSrc" class="hint" hidden></p>
   <p id="iosHint" class="hint" hidden>To install on iPhone: tap Share, then Add to Home Screen.</p>
   <details>
     <summary>Where the numbers come from</summary>
     <p>Range is worked out from physics: rolling resistance, air drag at your speed, climbing and descending, motor efficiency, regen braking, pedal help on e-bikes, cold-battery loss, battery age and your reserve.</p>
-    <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Bike routes from the FOSSGIS OSRM server. Elevation (Copernicus DEM) and weather from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Place search by <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a>. Hills map &copy; OpenTopoMap, bike-lane map &copy; CyclOSM, dark map &copy; CARTO.</p>
+    <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Bike routes from the FOSSGIS OSRM server. Elevation (Copernicus DEM) and weather from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Place search by <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a>. Hills map &copy; OpenTopoMap, bike-lane map &copy; CyclOSM, dark map &copy; CARTO. Vehicle specs from makers, retailers, review sites and ERideHero; Settings shows the source for your vehicle.</p>
   </details>
   <button type="button" id="resetAll" class="link danger">Reset VoltYonder</button>
 </dialog>
