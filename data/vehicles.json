@@ -55854,7 +55854,7 @@
  },
  {
   "type": "ebike",
-  "brand": "Sur-Ron",
+  "brand": "Surron",
   "model": "Light Bee X (60V 40Ah)",
   "volts": 60,
   "wh": 2400,
@@ -55872,7 +55872,7 @@
  },
  {
   "type": "ebike",
-  "brand": "Sur-Ron",
+  "brand": "Surron",
   "model": "Light Bee X 2026 (72V 35Ah)",
   "volts": 72,
   "wh": 2520,
@@ -55890,7 +55890,7 @@
  },
  {
   "type": "ebike",
-  "brand": "Sur-Ron",
+  "brand": "Surron",
   "model": "Ultra Bee",
   "volts": 74,
   "wh": 4070,
@@ -55908,7 +55908,7 @@
  },
  {
   "type": "ebike",
-  "brand": "Sur-Ron",
+  "brand": "Surron",
   "model": "Storm Bee",
   "volts": 90,
   "wh": 4320,
@@ -55926,7 +55926,7 @@
  },
  {
   "type": "ebike",
-  "brand": "Sur-Ron",
+  "brand": "Surron",
   "model": "Ultra Bee HP SW",
   "volts": 74,
   "wh": 4440,

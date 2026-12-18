@@ -4,11 +4,11 @@ How far will your e-bike or e-scooter battery take you? VoltYonder uses your GPS
 
 ## What it does
 
-- **Pick your ride.** About 3,350 models: 827 e-scooters from 98 brands and 2,510 e-bikes from 179 brands (Segway-Ninebot, Xiaomi, Gotrax, Dualtron, Apollo, Phantomgogo, Rad Power Bikes, Aventon, Lectric, Super73, Trek, Specialized, Orbea, Merida, Focus, Haibike, Pedego, Gazelle, Decathlon and many more), plus Sur-Ron electric dirt bikes. Anything not listed is covered by "pick by battery size" (the label on the battery, like 36V 10Ah) or your own specs.
+- **Pick your ride.** About 3,350 models: 827 e-scooters from 98 brands and 2,510 e-bikes from 179 brands (Segway-Ninebot, Xiaomi, Gotrax, Dualtron, Apollo, Phantomgogo, Rad Power Bikes, Aventon, Lectric, Super73, Trek, Specialized, Orbea, Merida, Focus, Haibike, Pedego, Gazelle, Decathlon and many more), plus Surron electric dirt bikes. Anything not listed is covered by "pick by battery size" (the label on the battery, like 36V 10Ah) or your own specs.
 - **Range halo.** A shape on the map showing how far you can ride one way (blue) and how far you can go and still get home (dashed). It bulges where it's downhill or downwind and shrinks toward hills and headwinds.
 - **Where to?** Search any place, or tap the map. You get a bike route, the climb, the battery you'll arrive with, whether you can get back, a warning for climbs too steep for your motor, and a battery-and-elevation chart.
 - **On the ride.** As your GPS moves along the route it updates "you'll arrive with ...". Set the battery slider to what your display shows.
-- Speed modes for scooters (Eco, Normal, Sport); pedal assist for e-bikes (Low, Medium, High, Throttle); ride modes for pedal-free electric dirt bikes like Sur-Ron (Eco, Normal, Sport at 45%, 62% and 80% of top speed).
+- Speed modes for scooters (Eco, Normal, Sport); pedal assist for e-bikes (Low, Medium, High, Throttle); ride modes for pedal-free electric dirt bikes like Surron (Eco, Normal, Sport at 45%, 62% and 80% of top speed).
 - Settings: rider weight, cargo, reserve to keep, battery age, live weather on or off, and four map styles (street, hills, bike lanes, dark).
 
 ## How the range is worked out

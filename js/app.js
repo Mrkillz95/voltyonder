@@ -84,7 +84,7 @@
   const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const NICK = {
     'Segway-Ninebot': 'segway ninebot kickscooter', Xiaomi: 'mi', Dualtron: 'minimotors',
-    'Rad Power Bikes': 'rad radpower', 'Sur-Ron': 'surron sur ron',  'Pure Electric': 'pure', Rental: 'lime bird voi tier dott spin veo shared',
+    'Rad Power Bikes': 'rad radpower', Surron: 'sur ron',  'Pure Electric': 'pure', Rental: 'lime bird voi tier dott spin veo shared',
     Generic: 'generic other unknown battery', Specialized: 'spesh', 'Riese & Müller': 'riese muller',
   };
   for (const v of VEHICLES) {
