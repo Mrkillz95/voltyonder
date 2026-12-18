@@ -57561,5 +57561,41 @@
   "sla": false,
   "moto": true,
   "src": "https://eboxelectric.co.uk/electro-co-etm-the-rizzler.html"
+ },
+ {
+  "type": "ebike",
+  "brand": "NEXVEY",
+  "model": "Flash 2",
+  "volts": 52,
+  "wh": 1404,
+  "w": 2500,
+  "mph": 50,
+  "lb": null,
+  "mi": 40,
+  "wheel": 14,
+  "regen": false,
+  "fat": false,
+  "mid": false,
+  "sla": false,
+  "moto": true,
+  "src": "https://nexvey.com/products/nexvey-flash-2-electric-dirt-bike"
+ },
+ {
+  "type": "ebike",
+  "brand": "NEXVEY",
+  "model": "Flash",
+  "volts": 48,
+  "wh": 1296,
+  "w": 2000,
+  "mph": 45,
+  "lb": null,
+  "mi": 35,
+  "wheel": 14,
+  "regen": false,
+  "fat": false,
+  "mid": false,
+  "sla": false,
+  "moto": true,
+  "src": "https://nexvey.com/products/nexvey-flash-youth-electric-dirt-bike"
  }
 ]

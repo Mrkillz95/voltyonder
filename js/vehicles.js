@@ -3467,6 +3467,8 @@
     ["electro-co-etm-rtr-sport", "b", "Electro & Co", "ETM RTR Sport", 72, 1800, 4000, 55, 130, 50, 14, "mx", "https://eboxelectric.co.uk/electro-co-etm-rtr-sport.html"],
     ["electro-co-etm-rtr-xl", "b", "Electro & Co", "ETM RTR XL", 72, 2520, 8000, 65, 145, 60, 17, "mx", "https://eboxelectric.co.uk/electro-co-etm-rtr-xl.html"],
     ["electro-co-etm-the-rizzler", "b", "Electro & Co", "ETM The Rizzler", 60, 1560, 2500, 50, 120, 50, 6, "mx", "https://eboxelectric.co.uk/electro-co-etm-the-rizzler.html"],
+    ["nexvey-flash-2", "b", "NEXVEY", "Flash 2", 52, 1404, 2500, 50, 87, 40, 14, "x", "https://nexvey.com/products/nexvey-flash-2-electric-dirt-bike"],
+    ["nexvey-flash", "b", "NEXVEY", "Flash", 48, 1296, 2000, 45, 84, 35, 14, "x", "https://nexvey.com/products/nexvey-flash-youth-electric-dirt-bike"],
   ];
   window.VEHICLES = rows.map(([id, t, brand, model, volts, wh, w, mph, lb, mi, wheel, flags, src]) =>
     ({ id, type: t === 's' ? 'scooter' : 'ebike', brand, model, volts, wh, w, mph, lb, mi, wheel, flags, src }));
