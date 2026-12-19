@@ -85,3 +85,26 @@ CREATE TABLE IF NOT EXISTS licenses (
   valid INTEGER NOT NULL,
   checked INTEGER NOT NULL
 );
+
+-- Weekly leaderboard (riders choose to join): nickname, avatar and this week's miles, streak and best
+-- Range Run score. "week" is the Monday the week starts on (UTC). "rid" is a public id for reports.
+CREATE TABLE IF NOT EXISTS board (
+  author TEXT NOT NULL,
+  week TEXT NOT NULL,
+  rid TEXT NOT NULL,
+  name TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '',
+  miles REAL NOT NULL DEFAULT 0,
+  streak INTEGER NOT NULL DEFAULT 0,
+  game REAL NOT NULL DEFAULT 0,
+  plus INTEGER NOT NULL DEFAULT 0,
+  updated INTEGER NOT NULL,
+  reports INTEGER NOT NULL DEFAULT 0,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  ip TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (author, week)
+);
+CREATE INDEX IF NOT EXISTS board_miles ON board (week, miles DESC);
+CREATE INDEX IF NOT EXISTS board_game ON board (week, game DESC);
+CREATE INDEX IF NOT EXISTS board_rid ON board (rid);

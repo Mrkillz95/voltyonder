@@ -86,6 +86,40 @@ async function report(env, kind, target, author, reason) {
   return json({ ok: true });
 }
 
+// ----- the weekly leaderboard
+const DAY = 864e5;
+function weekStart(t) { const d = new Date(t); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.getTime(); }
+const weekKey = t => new Date(weekStart(t)).toISOString().slice(0, 10);
+// The community goal grows with the community: last week's total plus a quarter, rounded to a nice number.
+function niceGoal(last) {
+  const x = Math.max(100, last * 1.25), p = 10 ** Math.floor(Math.log10(x));
+  return [1, 2, 2.5, 5, 10].map(k => k * p).find(v => v >= x);
+}
+async function boardOut(env, me) {
+  const t = now(), week = weekKey(t), last = weekKey(t - 7 * DAY);
+  const row = r => ({ id: r.rid, name: r.hidden ? 'Rider' : r.name, emoji: r.hidden ? '🛴' : r.emoji, color: r.hidden ? '' : r.color,
+    miles: Math.round(r.miles * 100) / 100, streak: r.streak, game: Math.round(r.game * 100) / 100, plus: !!r.plus, mine: !!me && r.author === me });
+  const [top, game, sums, prev] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM board WHERE week = ? AND miles >= 0.05 ORDER BY miles DESC, updated LIMIT 25').bind(week),
+    env.DB.prepare('SELECT * FROM board WHERE week = ? AND game > 0 ORDER BY game DESC, updated LIMIT 10').bind(week),
+    env.DB.prepare('SELECT COUNT(*) AS n, SUM(miles >= 0.05) AS riders, COALESCE(SUM(miles), 0) AS total FROM board WHERE week = ?').bind(week),
+    env.DB.prepare('SELECT COALESCE(SUM(miles), 0) AS total FROM board WHERE week = ?').bind(last),
+  ]);
+  const out = { week, ends: weekStart(t) + 7 * DAY, goal: niceGoal(prev.results[0].total), total: Math.round(sums.results[0].total * 10) / 10,
+    riders: sums.results[0].riders || 0, joined: sums.results[0].n || 0, top: top.results.map(row), game: game.results.map(row), you: null };
+  if (me) {
+    const mine = await env.DB.prepare('SELECT miles, game FROM board WHERE author = ? AND week = ?').bind(me, week).first();
+    if (mine) {
+      const [a, b] = await env.DB.batch([
+        env.DB.prepare('SELECT COUNT(*) AS n FROM board WHERE week = ? AND miles > ?').bind(week, mine.miles),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM board WHERE week = ? AND game > ?').bind(week, mine.game),
+      ]);
+      out.you = { rank: mine.miles >= 0.05 ? a.results[0].n + 1 : null, miles: mine.miles, gameRank: mine.game > 0 ? b.results[0].n + 1 : null, game: mine.game };
+    }
+  }
+  return out;
+}
+
 // ----- VoltYonder Plus license keys (Lemon Squeezy's public license check; no secret key needed)
 async function licenseValid(env, key) {
   key = String(key || '').trim();
@@ -144,6 +178,44 @@ async function api(req, env, url) {
     if (recent.n >= 5) return bad('Thanks! That’s plenty for now: try again in an hour.', 429);
     await env.DB.prepare('INSERT INTO feedback (id, kind, text, contact, tech, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(newId(), ['bug', 'idea', 'other'].includes(b.kind) ? b.kind : 'other', text, clean(b.contact, 120), clean(b.tech, 3000), now(), iph).run();
+    return json({ ok: true });
+  }
+
+  // ----- the weekly leaderboard (riders join it from the app; it shows nickname, avatar and this week's numbers)
+  if (path === '/api/board' && method === 'GET') {
+    const me = /^[a-f0-9]{64}$/.test(url.searchParams.get('me') || '') ? url.searchParams.get('me') : '';
+    return json(await boardOut(env, me), 200, { 'cache-control': 'no-store' });
+  }
+  if (path === '/api/board' && method === 'POST') {
+    const b = await body(req), author = await whoami(b);
+    if (!author) return bad('Missing device key');
+    if (b.age13 !== true) return bad('You need to be 13 or older to join the leaderboard.');
+    const t = now(), week = weekKey(t), iph = await ipHash(req, env);
+    const old = await env.DB.prepare('SELECT miles, game, updated FROM board WHERE author = ? AND week = ?').bind(author, week).first();
+    if (old && t - old.updated < 15000) return json(await boardOut(env, author)); // a few seconds apart: nothing new to save
+    if (!old) {
+      const fromIp = await env.DB.prepare('SELECT COUNT(*) AS n FROM board WHERE ip = ? AND week = ?').bind(iph, week).first();
+      if (fromIp.n >= 30) return bad('Too many riders from this connection this week.', 429);
+    }
+    // Miles can only grow about as fast as someone could really ride (45 mph), and never past 700 a week.
+    const hours = (t - (old ? old.updated : weekStart(t))) / 36e5;
+    const cap = Math.min(700, (old ? old.miles : 0) + hours * 45 + 1);
+    const miles = Math.max(old ? old.miles : 0, Math.min(cap, Number.isFinite(+b.miles) ? +b.miles : 0));
+    const game = Math.max(old ? old.game : 0, Math.min(200, Number.isFinite(+b.game) ? +b.game : 0));
+    const streak = Math.max(0, Math.min(3650, Math.round(+b.streak) || 0));
+    const name = clean(b.name, 24) || 'Rider', emoji = clean(b.emoji, 8) || '🛴', color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '';
+    const rid = (await sha('vy-board:' + author)).slice(0, 16);
+    await env.DB.prepare(`INSERT INTO board (author, week, rid, name, emoji, color, miles, streak, game, plus, updated, hidden, ip)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(hidden) FROM board WHERE author = ?), 0), ?)
+      ON CONFLICT (author, week) DO UPDATE SET name = excluded.name, emoji = excluded.emoji, color = excluded.color,
+        miles = excluded.miles, streak = excluded.streak, game = excluded.game, plus = excluded.plus, updated = excluded.updated`)
+      .bind(author, week, rid, name, emoji, color, miles, streak, game, b.plus ? 1 : 0, t, author, iph).run();
+    return json(await boardOut(env, author));
+  }
+  if (path === '/api/board' && method === 'DELETE') {
+    const author = await whoami(await body(req));
+    if (!author) return bad('Missing device key');
+    await env.DB.prepare('DELETE FROM board WHERE author = ?').bind(author).run();
     return json({ ok: true });
   }
 
@@ -263,7 +335,18 @@ async function api(req, env, url) {
   if (path === '/api/report' && method === 'POST') {
     const b = await body(req), author = await whoami(b);
     if (!author) return bad('Missing device key');
-    if (!['post', 'comment'].includes(b.kind) || !/^[a-z0-9]{16}$/.test(b.id || '')) return bad('Bad report');
+    if (!['post', 'comment', 'board'].includes(b.kind) || !/^[a-z0-9]{16}$/.test(b.id || '')) return bad('Bad report');
+    if (b.kind === 'board') { // a rude nickname: 3 reports show it as "Rider" from then on
+      const r = await env.DB.prepare('SELECT rid FROM board WHERE rid = ? LIMIT 1').bind(b.id).first();
+      if (!r) return bad('Not found', 404);
+      const ins = await env.DB.prepare('INSERT OR IGNORE INTO reports (kind, target, author, reason, created) VALUES (?, ?, ?, ?, ?)')
+        .bind('board', b.id, author, clean(b.reason, 200), now()).run();
+      if (ins.meta.changes) {
+        const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE kind = 'board' AND target = ?").bind(b.id).first();
+        await env.DB.prepare('UPDATE board SET reports = ?, hidden = CASE WHEN ? >= ? THEN 1 ELSE hidden END WHERE rid = ?').bind(n.n, n.n, HIDE_AT, b.id).run();
+      }
+      return json({ ok: true });
+    }
     return report(env, b.kind, b.id, author, b.reason);
   }
 

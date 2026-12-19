@@ -135,6 +135,8 @@
 
   <section id="commStrip" class="commstrip" aria-label="Community" hidden></section>
 
+  <section id="boardCard" class="boardcard" aria-label="This week’s community goal" hidden></section>
+
   <section id="plusBox" class="plusbox" aria-label="VoltYonder Plus"></section>
 
   <section id="conds" class="conds"></section>
@@ -231,9 +233,11 @@
       <select id="setAge"><option value="new">Under a year</option><option value="y1">About 1 year</option><option value="y2">About 2 years</option><option value="y3">3 years or more</option></select>
     </label>
     <label class="wide">Map style
-      <select id="setMap"><option value="street">Street</option><option value="hills">Hills (contour lines)</option><option value="dark">Dark</option></select>
+      <select id="setMap"><option value="auto">Day & night (follows the sun)</option><option value="street">Street</option><option value="hills">Hills (contour lines)</option><option value="dark">Dark</option></select>
     </label>
     <label class="check wide"><input id="setWeather" type="checkbox"> Use live weather (cold and wind cut range)</label>
+    <label class="check wide"><input id="setWxFx" type="checkbox"> Show the weather on the map (wind, rain and snow)</label>
+    <label class="check wide"><input id="setFestive" type="checkbox"> Holiday look in December (lights and snow)</label>
   </div>
   <div id="alertPrefs" class="grid" hidden>
     <label class="check"><input id="alVoice" type="checkbox"> Speak ride alerts</label>
@@ -383,6 +387,12 @@
   <p class="hint">The amps are printed on your charger (often 2 A for scooters, 2–4 A for e-bikes). Times are estimates.</p>
 </dialog>
 
+<dialog id="boardDlg" class="tall" aria-labelledby="boardTitle">
+  <div class="dhead"><h2 id="boardTitle">🏆 Leaderboard</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div id="boardBody" class="boardbody"></div>
+</dialog>
+
 <dialog id="statsDlg" aria-labelledby="statsTitle">
   <div class="dhead"><h2 id="statsTitle">Your riding</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
@@ -410,6 +420,7 @@
 <div id="alertBar" role="alert" hidden></div>
 <div id="navBar" role="status" aria-live="polite" hidden></div>
 <div id="rideMode" class="ridemode" role="dialog" aria-label="Ride mode" hidden></div>
+<div id="game" class="game" role="dialog" aria-label="Range Run game" hidden></div>
 <input id="gpxIn" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -425,5 +436,8 @@
 <script src="js/play.js"></script>
 <script src="js/community.js"></script>
 <script src="js/perks.js"></script>
+<script src="js/wx.js"></script>
+<script src="js/board.js"></script>
+<script src="js/game.js"></script>
 </body>
 </html>

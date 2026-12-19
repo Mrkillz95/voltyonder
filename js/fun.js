@@ -82,6 +82,8 @@
     ['nav', '🗣️', 'Follow spoken directions to a place', 30, () => (st.daily.n.arrived || 0) > 0],
     ['mode', '🏁', 'Ride 10 minutes in Ride mode', 30, () => (st.daily.n.modeMin || 0) >= 10],
     ['voice', '🎙️', 'Try a different directions voice', 10, () => (st.daily.n.voice || 0) > 0],
+    ['game', '🎮', 'Play a round of Range Run', 10, () => (st.daily.n.game || 0) > 0],
+    ['game2', '🕹️', 'Reach 2 miles in Range Run', 20, () => (st.daily.n.gameBest || 0) >= 2],
   ];
   function todays() {
     // A simple seeded shuffle of the pool by date; always one riding challenge first.
@@ -158,6 +160,7 @@
     ['bigday', '🏁', 'Big day', 'Ride 10 miles in one day', t => t.best >= 10],
     ['streak3', '🔥', 'On a roll', 'Ride 3 days in a row', t => t.streak >= 3],
     ['streak7', '📅', 'Week warrior', 'Ride 7 days in a row', t => t.streak >= 7],
+    ['streak30', '☄️', 'Unstoppable', 'Ride 30 days in a row', t => t.streak >= 30],
     ['early', '🌅', 'Early bird', 'Ride before 7 AM', () => (st.n.early || 0) > 0],
     ['night', '🌙', 'Night rider', 'Ride after 9 PM', () => (st.n.night || 0) > 0],
     ['explorer', '🧭', 'Explorer', 'Plan 10 trips', () => (st.n.routes || 0) >= 10],
@@ -166,6 +169,9 @@
     ['planet', '🌱', 'Planet saver', 'Save 50 lb of CO₂ versus driving', t => t.co2 >= 50],
     ['saver', '💵', 'Money saver', 'Save $25 versus driving', t => t.money >= 25],
     ['founder', '⭐', 'Founding Rider', 'Join Plus during the beta', () => !!S.plus?.founder],
+    ['team', '🤝', 'Team player', 'Help the community reach a weekly goal', () => (st.n.team || 0) > 0],
+    ['arcade', '🎮', 'Range runner', 'Reach 3 miles in Range Run', () => (st.n.gameBest || 0) >= 3],
+    ['arcade10', '🕹️', 'Arcade legend', 'Reach 10 miles in Range Run', () => (st.n.gameBest || 0) >= 10],
   ];
   function checkBadges() {
     const t = totals();
@@ -197,6 +203,16 @@
     checkBadges();
   });
   for (const ev of ['explore', 'voice']) V.on(ev, () => { bumpDay(ev); checkChallenges(); });
+  V.on('gameOver', g => {
+    bumpDay('game');
+    st.daily.n.gameBest = Math.max(st.daily.n.gameBest || 0, g.miles);
+    st.n.gameBest = Math.max(st.n.gameBest || 0, g.miles);
+    const room = Math.max(0, 40 - (st.daily.n.gxp || 0)), gain = Math.min(room, Math.round(g.miles * 5));
+    if (gain) { st.daily.n.gxp = (st.daily.n.gxp || 0) + gain; st.n.cxp = (st.n.cxp || 0) + gain; }
+    keep(true);
+    g.xp = gain;
+    checkBadges();
+  });
   V.on('modeMinute', () => { bumpDay('modeMin'); checkChallenges(); });
   V.on('arrived', t => {
     bump('arrived');
@@ -238,20 +254,7 @@
 
   // ---------- today's ride score
   // Sunrise and sunset from the date and place (the standard sunrise equation; no service needed).
-  function sunTimes(lat, lon, when = Date.now()) {
-    const rad = Math.PI / 180, jd = when / 864e5 + 2440587.5;
-    const n = Math.round(jd - 2451545.0 + 0.0008), J = n - lon / 360;
-    const Mm = (357.5291 + 0.98560028 * J) % 360;
-    const C = 1.9148 * Math.sin(Mm * rad) + 0.02 * Math.sin(2 * Mm * rad) + 0.0003 * Math.sin(3 * Mm * rad);
-    const lam = (Mm + C + 180 + 102.9372) % 360;
-    const transit = 2451545.0 + J + 0.0053 * Math.sin(Mm * rad) - 0.0069 * Math.sin(2 * lam * rad);
-    const dec = Math.asin(Math.sin(lam * rad) * Math.sin(23.44 * rad));
-    const cosW = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
-    if (cosW > 1) return { polarNight: true };
-    if (cosW < -1) return { midnightSun: true };
-    const w = Math.acos(cosW) / rad / 360, ms = j => (j - 2440587.5) * 864e5;
-    return { rise: ms(transit - w), set: ms(transit + w) };
-  }
+  const sunTimes = (...a) => V.sunTimes(...a);
   const dark = (t, sun) => sun.polarNight || (!sun.midnightSun && (t < sun.rise - 15 * 6e4 || t > sun.set + 15 * 6e4));
   function rideScore(e, isDark) {
     const f = e.tempC * 9 / 5 + 32;
@@ -377,7 +380,9 @@
     if (!box || box.dataset.ready) return;
     box.dataset.ready = '1';
     box.innerHTML = '<div id="meRow" class="merow"></div><div id="todayCard" class="today" hidden></div>' +
-      '<div class="funrow"><button type="button" data-act="ridemode">🏁 Ride mode</button><button type="button" data-act="ideas">🔁 Ride ideas</button><button type="button" data-act="community">🌍 Community</button><button type="button" id="statsBtn" data-act="stats"></button></div>' +
+      '<div class="funrow"><button type="button" data-act="ridemode">🏁 Ride mode</button><button type="button" data-act="ideas">🔁 Ride ideas</button>' +
+      '<button type="button" data-act="game" class="gamebtn">🎮 Range Run</button><button type="button" data-act="board">🏆 Leaderboard</button>' +
+      '<button type="button" data-act="community">🌍 Community</button><button type="button" id="statsBtn" data-act="stats"></button></div>' +
       '<div id="ideas"></div><details id="chalBox" class="chal"></details>';
     paintStatsLine();
     paintMe();
@@ -395,7 +400,9 @@
       `<span>${prof.emoji || '🛴'}</span></button>` +
       `<div class="lvl"><b>${esc(prof.name ? prof.name + ' · ' : '')}Level ${L} ${esc(title(L))}${V.plusOn() ? ' <i class="plustag">⚡ Plus' + (S.plus?.founder ? ' ⭐' : '') + '</i>' : ''}</b>` +
       `<div class="xpbar"><i style="width:${Math.round((x - lo) / (hi - lo) * 100)}%"></i></div>` +
-      `<small>${x - lo} / ${hi - lo} XP · this week ${one(t.week)} of ${goal} mi${k >= 1 ? ' ✅' : ''}</small></div>`;
+      `<small>${x - lo} / ${hi - lo} XP · this week ${one(t.week)} of ${goal} mi${k >= 1 ? ' ✅' : ''}</small></div>` +
+      (t.streak ? `<span class="flamechip${t.streak >= 7 ? ' hot' : ''}" title="${t.streak}-day riding streak">🔥<b>${t.streak}</b></span>` : '') +
+      (t.streak >= 2 && t.today < 0.3 && new Date().getHours() >= 15 ? `<p class="streakrisk">🔥 Ride today to keep your ${t.streak}-day streak going!</p>` : '');
     const list = todays();
     const done = list.filter(c => st.daily.done[c[0]]).length;
     cb.open = chalOpen;
@@ -436,5 +443,5 @@
   paintBox();
   checkChallenges();
   V.fun = { totals, openStats, findIdeas, sunTimes, rideScore, badges: () => ({ ...st.badges }), state: st,
-    xp, level: () => levelFor(xp()), title, confetti, celebrate, bumpDay, checkChallenges, todays, paintMe };
+    xp, level: () => levelFor(xp()), title, confetti, celebrate, bumpDay, checkChallenges, checkBadges, todays, paintMe };
 })();

@@ -7,6 +7,8 @@
   // Every outside service lives here, so a paid version can swap in commercial plans.
   const CFG = {
     tiles: {
+      // Day & night: the street map by day, warm at sunrise and sunset, and the dark map at night (from the real sun).
+      auto: { label: 'Day & night map', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       street: { label: 'Street map', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       hills: { label: 'Hills map', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, attr: '&copy; OpenStreetMap, SRTM | &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)' },
       // The dark map is the street map with its colours flipped on this device (no extra service).
@@ -78,7 +80,7 @@
   // Each rider on this device has their own settings (see js/profile.js); the first keeps the plain key.
   const KEY = (window.VY_PROFILE?.key || (k => k))('voltyonder.v1');
   const OLD_KEYS = KEY === 'voltyonder.v1' ? ['spokehalo.v1', 'voltrange.v1'] : []; // the app's earlier names
-  const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med', moto: 'normal' }, map: 'street',
+  const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med', moto: 'normal' }, map: 'auto',
     plus: { on: false }, calib: {}, garage: [], places: {}, alerts: { voice: true, vibrate: true } };
   const S = load();
   function load() {
@@ -166,14 +168,53 @@
   const map = L.map('map', { worldCopyJump: true }).setView([39.8, -98.6], 4);
   map.zoomControl.setPosition('topright');
   let base = null;
+  // Sunrise and sunset for a place and day (the standard sunrise equation; no service needed).
+  function sunTimes(lat, lon, when = Date.now()) {
+    const rad = Math.PI / 180, jd = when / 864e5 + 2440587.5;
+    const n = Math.round(jd - 2451545.0 + 0.0008), J = n - lon / 360;
+    const Mm = (357.5291 + 0.98560028 * J) % 360;
+    const C = 1.9148 * Math.sin(Mm * rad) + 0.02 * Math.sin(2 * Mm * rad) + 0.0003 * Math.sin(3 * Mm * rad);
+    const lam = (Mm + C + 180 + 102.9372) % 360;
+    const transit = 2451545.0 + J + 0.0053 * Math.sin(Mm * rad) - 0.0069 * Math.sin(2 * lam * rad);
+    const dec = Math.asin(Math.sin(lam * rad) * Math.sin(23.44 * rad));
+    const cosW = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
+    if (cosW > 1) return { polarNight: true };
+    if (cosW < -1) return { midnightSun: true };
+    const w = Math.acos(cosW) / rad / 360, ms = j => (j - 2440587.5) * 864e5;
+    return { rise: ms(transit - w), set: ms(transit + w) };
+  }
+  // Where the sun is for the map: 'day', 'dawn', 'dusk' or 'night'.
+  function skyPhase(t = Date.now()) {
+    const c = map.getCenter(), sun = sunTimes(c.lat, c.lng, t), m = 6e4;
+    if (sun.polarNight) return 'night';
+    if (sun.midnightSun) return 'day';
+    if (t < sun.rise - 30 * m || t > sun.set + 35 * m) return 'night';
+    if (t < sun.rise + 40 * m) return 'dawn';
+    if (t > sun.set - 50 * m) return 'dusk';
+    return 'day';
+  }
+  let phase = '';
+  function paintSky() {
+    if (!base) return;
+    const auto = S.map === 'auto', p = auto ? skyPhase() : '';
+    const el = base.getContainer();
+    if (el) for (const c of ['night', 'dawn', 'dusk']) el.classList.toggle('tiles-' + c, p === c);
+    el?.classList.toggle('tiles-dark', S.map === 'dark' || p === 'night');
+    document.body.classList.toggle('map-dark', S.map === 'dark' || p === 'night');
+    document.body.dataset.sky = p || 'off';
+    if (p !== phase) { phase = p; emit('sky', p); }
+    if (!document.body.classList.contains('sky-anim')) setTimeout(() => document.body.classList.add('sky-anim'), 500);
+  }
+  setInterval(paintSky, 60000);
+  map.on('moveend', () => { if (S.map === 'auto') paintSky(); });
   function setBase(name) {
     const key = CFG.tiles[name] ? name : 'street';
     const t = CFG.tiles[key];
     if (base) map.removeLayer(base);
-    base = L.tileLayer(t.url, { maxZoom: t.max, subdomains: t.sub || 'abc', attribution: t.attr, className: t.cls || '' }).addTo(map);
-    document.body.classList.toggle('map-dark', key === 'dark');
+    base = L.tileLayer(t.url, { maxZoom: t.max, subdomains: t.sub || 'abc', attribution: t.attr, className: (t.cls || '') + ' basetiles' }).addTo(map);
     S.map = key;
     save();
+    paintSky();
   }
 
   const ringOne = L.polygon([], { className: 'ring-one', interactive: false }).addTo(map);
@@ -1425,7 +1466,7 @@
     // How far you can get in a direction (metres in a straight line): one way, and out and back.
     reach: b => lastRes?.rays ? reachAt(lastRes, b) : null,
     vehicle, vname, calKey, plusOn, prof, origin, on, emit, getJSON, elevations, forecastAt, wxAt, smooth, resample,
-    update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH, setSheet,
+    update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH, setSheet, sunTimes, sky: () => phase,
     gps: () => gps, manualStart: () => manual, trip: () => trip, liveWx: () => wx,
     setPlanWx: w => { planWx = w; update(); },
     setVehicle: (id, custom) => {

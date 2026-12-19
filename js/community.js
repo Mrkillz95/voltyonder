@@ -408,5 +408,6 @@
   if (location.hash === '#feedback') setTimeout(() => openFeedback('other'), 600);
   addEventListener('hashchange', () => { if (location.hash === '#feedback') openFeedback('other'); });
 
-  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true), counts: () => last, feedback: openFeedback, strip: loadStrip };
+  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true), counts: () => last, feedback: openFeedback, strip: loadStrip,
+    call, me: () => me, ago };
 })();
