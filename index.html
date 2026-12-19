@@ -110,6 +110,8 @@
 
   <p id="status" role="status" aria-live="polite"></p>
 
+  <section id="funBox" class="funbox" aria-label="Today and your riding"></section>
+
   <section id="plusBox" class="plusbox" aria-label="VoltYonder Plus"></section>
 
   <section id="conds" class="conds"></section>
@@ -118,6 +120,22 @@
 </aside>
 
 <dialog id="setup" aria-labelledby="setupTitle">
+  <section data-step="welcome" class="welcome" hidden>
+    <div class="hero">
+      <div class="hero-logo"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#1f4dff"/><circle cx="256" cy="256" r="170" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="30"/><circle cx="256" cy="256" r="170" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-dasharray="760 1068" transform="rotate(-90 256 256)"/><path d="M282 112 170 276h76l-20 124 120-170h-78z" fill="#fff"/></svg></div>
+      <h2>How far will your battery take&nbsp;you?</h2>
+      <p>VoltYonder reads the hills, the wind and the way you ride to show where your e-bike or scooter can really get to, and back.</p>
+    </div>
+    <ul class="feats">
+      <li><span class="fi">◎</span><div><b>Range halo</b><small>Everywhere you can reach on this charge, hills and wind included.</small></div></li>
+      <li><span class="fi">↱</span><div><b>Routes that know the hills</b><small>The battery you'll arrive with for any trip, with spoken turn-by-turn directions.</small></div></li>
+      <li><span class="fi">☀</span><div><b>Today's ride score and ride ideas</b><small>How good riding is today, the best hour to go, and loop rides that fit your battery.</small></div></li>
+      <li><span class="fi">🏅</span><div><b>Stats and badges</b><small>Miles ridden, money and CO₂ saved versus driving, streaks and badges to earn.</small></div></li>
+    </ul>
+    <button type="button" id="welcomeGo" class="primary big">Get started</button>
+    <p class="hint center">Free. No account. Everything stays on your phone.</p>
+  </section>
+
   <section data-step="type">
     <h2 id="setupTitle">What do you ride?</h2>
     <p>VoltYonder works out how far your battery will take you, using your GPS, the map, the hills around you and the weather.</p>
@@ -245,6 +263,12 @@
   <button type="button" id="endDiscard" class="link danger">Discard this ride</button>
 </dialog>
 
+<dialog id="statsDlg" aria-labelledby="statsTitle">
+  <div class="dhead"><h2 id="statsTitle">Your riding</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div id="statsBody"></div>
+</dialog>
+
 <dialog id="ridesDlg" aria-labelledby="ridesTitle">
   <div class="dhead"><h2 id="ridesTitle">Your rides</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
@@ -273,5 +297,6 @@
 <script src="js/app.js"></script>
 <script src="js/plus.js"></script>
 <script src="js/nav.js"></script>
+<script src="js/fun.js"></script>
 </body>
 </html>

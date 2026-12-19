@@ -495,3 +495,77 @@ svg.turn { width: 22px; height: 22px; flex: none; fill: var(--accent); }
 #navBar span { font-size: 15px; font-weight: 600; }
 #navBar button { flex: none; width: 40px; height: 40px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .2); color: inherit; font-size: 18px; }
 @media (min-width: 900px) { #navBar { left: 416px; right: auto; width: min(460px, calc(100vw - 440px)); top: 16px; } }
+
+/* ---------- welcome page ---------- */
+.welcome { text-align: center; }
+.welcome .hero { padding: 8px 4px 4px; }
+.hero-logo { width: 64px; height: 64px; margin: 2px auto 10px; animation: floaty 3.2s ease-in-out infinite; }
+.hero-logo svg { width: 100%; height: 100%; border-radius: 17px; box-shadow: 0 10px 30px rgba(31, 77, 255, .35); }
+@keyframes floaty { 50% { transform: translateY(-6px); } }
+.welcome h2 { font-size: 26px; }
+.welcome .hero p { font-size: 15px; color: var(--muted); }
+.feats { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 6px; text-align: left; }
+.feats li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--panel);
+  opacity: 0; transform: translateY(8px); animation: rise .45s ease forwards; }
+.feats li:nth-child(2) { animation-delay: .08s; } .feats li:nth-child(3) { animation-delay: .16s; } .feats li:nth-child(4) { animation-delay: .24s; }
+@keyframes rise { to { opacity: 1; transform: none; } }
+.feats .fi { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 18px; }
+.feats div { display: grid; gap: 2px; }
+.feats b { font-size: 15px; }
+.feats small { color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+.primary.big { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font: 700 17px/1 var(--font); }
+.hint.center { text-align: center; margin-top: 10px; }
+
+/* ---------- today's ride score, ride ideas, stats ---------- */
+.funbox { margin-top: 14px; display: grid; gap: 10px; }
+.today { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+.today .score { flex: none; width: 58px; height: 58px; border-radius: 50%; display: grid; place-content: center; text-align: center; color: #fff; }
+.today .score b { font: 700 22px/1 var(--title); }
+.today .score small { font-size: 10px; opacity: .8; }
+.today.great .score { background: #16a34a; } .today.good .score { background: #65a30d; }
+.today.ok .score { background: #d97706; } .today.poor .score { background: #dc2626; }
+.today > div:last-child { display: grid; gap: 2px; min-width: 0; }
+.today small { color: var(--muted); font-size: 13px; }
+.funrow { display: flex; gap: 8px; }
+.funrow button { flex: 1; min-height: 42px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-weight: 600; font-size: 14px; }
+.ideas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ideas li { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; border: 1px solid var(--line); animation: rise .35s ease both; }
+.ideas li div { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.ideas small { color: var(--muted); font-size: 13px; }
+.ideas button { flex: none; min-height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.loopic { font-size: 20px; }
+.statgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0 12px; }
+.statgrid div { padding: 12px; border-radius: 14px; background: var(--panel); display: grid; }
+.statgrid b { font: 700 28px/1.1 var(--title); color: var(--accent); }
+.statgrid small { color: var(--muted); }
+.saved { padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
+#statsDlg h3 { margin: 16px 0 8px; font-size: 17px; }
+#statsDlg h3 small { color: var(--muted); font-weight: 500; }
+.badges { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.badges li { display: grid; justify-items: center; gap: 2px; padding: 10px 6px; border-radius: 12px; background: var(--panel); text-align: center; filter: grayscale(1); opacity: .5; }
+.badges li.got { filter: none; opacity: 1; border: 1px solid var(--accent); }
+.badges span { font-size: 26px; }
+.badges b { font-size: 13px; }
+.badges small { font-size: 11px; color: var(--muted); }
+.badgepop {
+  position: fixed; z-index: 3000; left: 50%; top: 22%; transform: translate(-50%, 0) scale(.6); opacity: 0;
+  display: flex; gap: 12px; align-items: center; padding: 14px 18px; border-radius: 18px;
+  background: var(--bg); border: 2px solid var(--accent); box-shadow: var(--shadow); animation: pop .45s cubic-bezier(.2, 1.6, .4, 1) forwards;
+}
+.badgepop span { font-size: 40px; }
+.badgepop div { display: grid; }
+.badgepop small { color: var(--accent); font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
+.badgepop b { font: 700 20px/1.1 var(--title); }
+.badgepop.out { transition: opacity .5s, transform .5s; opacity: 0 !important; transform: translate(-50%, -20px) scale(.9) !important; animation: none; }
+@keyframes pop { to { transform: translate(-50%, 0) scale(1); opacity: 1; } }
+
+/* ---------- motion polish ---------- */
+@property --pct { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+.cell input[type=range] { transition: --pct .7s cubic-bezier(.3, .8, .3, 1); }
+.cell input[type=range]:active { transition: none; }
+.ring-one, .ring-round { animation: ringin .7s ease both; transform-origin: center; transform-box: fill-box; }
+@keyframes ringin { from { opacity: 0; transform: scale(.85); } }
+@media (prefers-reduced-motion: reduce) {
+  .hero-logo, .feats li, .ideas li, .badgepop, .ring-one, .ring-round { animation: none !important; opacity: 1; transform: none; }
+  .cell input[type=range] { transition: none; }
+}

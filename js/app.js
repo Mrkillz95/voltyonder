@@ -12,7 +12,7 @@
       dark: { label: 'Dark map', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, cls: 'tiles-dark', attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
     },
     // Bike routes: BRouter's public server (free, no key). idx 0 is the best route, 1-3 are alternatives.
-    route: (a, b, idx = 0) => `https://brouter.de/brouter?lonlats=${a.lon.toFixed(6)},${a.lat.toFixed(6)}|${b.lon.toFixed(6)},${b.lat.toFixed(6)}&profile=trekking&alternativeidx=${idx}&format=geojson&timode=3`,
+    route: (a, b, idx = 0, via = []) => `https://brouter.de/brouter?lonlats=${[a, ...via, b].map(p => p.lon.toFixed(6) + ',' + p.lat.toFixed(6)).join('|')}&profile=trekking&alternativeidx=${idx}&format=geojson&timode=3`,
     // Hill data: AWS Terrain Tiles, free open data (paid apps allowed, no daily limit). Each PNG tile
     // stores the height of every pixel in its colours.
     terrain: (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`,
@@ -429,8 +429,9 @@
     if (fc && Date.now() - fc.t < 30 * 60e3 && M.dist(fc.at, o) < 5000) return fc;
     const r = await getJSON(CFG.weather(o));
     const series = (r.properties?.timeseries || []).map(e => {
-      const d = e.data?.instant?.details || {};
-      return { t: Date.parse(e.time), tempC: d.air_temperature, windMph: d.wind_speed * 2.23694, windDir: d.wind_from_direction };
+      const d = e.data?.instant?.details || {}, next = e.data?.next_1_hours || e.data?.next_6_hours;
+      return { t: Date.parse(e.time), tempC: d.air_temperature, windMph: d.wind_speed * 2.23694, windDir: d.wind_from_direction,
+        rainMm: next?.details?.precipitation_amount ?? 0, sky: next?.summary?.symbol_code || '' };
     }).filter(e => Number.isFinite(e.tempC) && Number.isFinite(e.windMph));
     if (!series.length) throw new Error('No forecast');
     fc = { at: o, t: Date.now(), series };
@@ -508,6 +509,11 @@
       if (tok === ringTok) ringLoading = null;
     }
     update();
+    // Let the new halo grow into place.
+    for (const l of [ringOne, ringRound]) {
+      const el = l.getElement?.();
+      if (el) { el.style.animation = 'none'; void el.getBoundingClientRect(); el.style.animation = ''; }
+    }
     if (fitNext && !trip && ringOne.getLatLngs()[0]?.length) {
       fitNext = false;
       map.fitBounds(ringOne.getBounds(), { paddingTopLeft: [20, wide.matches ? 20 : 80], paddingBottomRight: [70, sheetH() + 20] });
@@ -522,6 +528,21 @@
   }
 
   // ---------- the panel
+  // Numbers glide to their new value (skipped for people who prefer less motion).
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  function countTo(el, text) {
+    const to = parseFloat(text), from = parseFloat(el.textContent);
+    cancelAnimationFrame(el._anim);
+    if (calm.matches || !Number.isFinite(to) || !Number.isFinite(from) || Math.abs(to - from) < 0.15) { el.textContent = text; return; }
+    const dec = text.includes('.') ? 1 : 0, t0 = performance.now(), dur = 650;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - (1 - k) ** 3;
+      el.textContent = k < 1 ? (from + (to - from) * e).toFixed(dec) : text;
+      if (k < 1) el._anim = requestAnimationFrame(step);
+    };
+    el._anim = requestAnimationFrame(step);
+  }
+
   function update() {
     const v = vehicle();
     if (!v) return;
@@ -535,7 +556,7 @@
     if (res) {
       ringOne.setLatLngs(res.rays.map(r => LL(M.dest(ring.o, r.bearing, r.one))));
       ringRound.setLatLngs(res.rays.map(r => LL(M.dest(ring.o, r.bearing, r.round))));
-      $('#rangeNum').textContent = mi(res.oneRoadM);
+      countTo($('#rangeNum'), mi(res.oneRoadM));
       $('#rtNum').textContent = mi(res.roundRoadM);
       $('#rangeLbl').textContent = res.flat ? 'One-way range (flat ground)' : 'One-way range from here, hills and wind included';
       const best = res.best.one * M.DETOUR, worst = res.worst.one * M.DETOUR;
@@ -551,7 +572,7 @@
       $('#key').hidden = true;
       ringOne.setLatLngs([]);
       ringRound.setLatLngs([]);
-      $('#rangeNum').textContent = mi(p.flatRoadM);
+      countTo($('#rangeNum'), mi(p.flatRoadM));
       $('#rtNum').textContent = mi(p.flatRoadM / 2);
       $('#rangeLbl').textContent = o ? 'One-way range (checking the hills…)' : 'One-way range on flat ground';
       $('#rangeSub').textContent = o ? '' : 'Allow location, or tap the map, to see your range around you.';
@@ -781,13 +802,13 @@
     // One request at a time: the free route server is shared, and a route takes it a few seconds.
     const fetchRoute = async idx => {
       try {
-        return await getJSON(CFG.route(o, dest, idx), null, 30000);
+        return await getJSON(CFG.route(o, dest, idx, dest.via), null, 30000);
       } catch (e) {
         // BRouter answers 400 both for "no road or path near that spot" and for "too busy, gave up".
         if (e.status === 400 && /not mapped|no track found|datafile|not found/i.test(e.body || '')) throw Object.assign(e, { noRoute: true });
         if (idx) throw e;
         await sleep(1500);
-        return getJSON(CFG.route(o, dest, idx), null, 30000);
+        return getJSON(CFG.route(o, dest, idx, dest.via), null, 30000);
       }
     };
     const toAlt = async r => {
@@ -818,7 +839,7 @@
       trip = { dest, o, alts: [first], sel: 0, ...first, moreLoading: plusOn() };
       update();
       fitTrip();
-      if (!plusOn()) return;
+      if (!plusOn() || dest.via) return; // loop rides keep the route that was suggested
       // Plus: look at up to 2 other routes and switch to the one that uses the least battery.
       const alts = [first];
       for (const idx of [1, 2]) {
@@ -927,7 +948,7 @@
     }
     p = p || prof();
     const r = trip.r, v = vehicle();
-    let cls = 'ok', big = `Arrive with ${pct(r.arrivePct)}`;
+    let cls = 'ok', big = `${trip.dest.via ? 'Back with' : 'Arrive with'} ${pct(r.arrivePct)}`;
     if (r.deadIdx > 0) {
       cls = 'bad';
       big = `Runs out after ${mi(trip.pts[r.deadIdx].d)} of ${mi(r.distM)} mi`;
@@ -939,7 +960,9 @@
       lines.push(['bad', `This trip needs about ${pct(r.outWh / p.whPerPct)} of your battery and you have ${pct(S.battery)}. Charge first, or pick somewhere closer.`]);
     } else {
       if (r.arrivePct < S.reserve) lines.push(['warn', `That’s below the ${S.reserve}% you like to keep in reserve.`]);
-      if (r.homePct >= 0) {
+      if (trip.dest.via) {
+        lines.push(['', 'This loop ends back where it starts.']);
+      } else if (r.homePct >= 0) {
         lines.push([r.homePct < S.reserve ? 'warn' : '', `Ride back the same way and you’d get home with ${pct(r.homePct)}.`]);
       } else {
         lines.push(['bad', `Not enough to ride back: you’d run out about ${mi(r.backDeadM)} mi from your start. Charge at your destination.`]);
@@ -1036,6 +1059,8 @@
 
   function showStep(step) {
     setup.querySelectorAll('[data-step]').forEach(s => { s.hidden = s.dataset.step !== step; });
+    if (step === 'type' && !S.welcomed) { S.welcomed = true; save(); }
+    if (step === 'welcome') requestAnimationFrame(() => { setup.scrollTop = 0; });
     if (step === 'pick') {
       $('#pickTitle').textContent = pickType === 'ebike' ? 'Which e-bike?' : 'Which scooter?';
       $('#pickQ').value = '';
@@ -1097,6 +1122,7 @@
   setup.addEventListener('click', e => {
     const t = e.target.closest('[data-type]');
     if (t) { pickType = t.dataset.type; showStep('pick'); return; }
+    if (e.target.closest('#welcomeGo')) { showStep('type'); return; }
     const g = e.target.closest('[data-go]');
     if (g) { showStep(g.dataset.go); return; }
     const bc = e.target.closest('[data-brand]');
@@ -1402,9 +1428,12 @@
   // ---------- go
   setBase(S.map);
   renderVehicle();
-  paintBatt();
+  // The battery bar fills up to its level as the app opens.
+  batt.style.setProperty('--pct', '0%');
+  requestAnimationFrame(() => requestAnimationFrame(paintBatt));
+  $('#battOut').textContent = pct(S.battery);
   update();
   sizeSheet();
   if (vehicle()) startGPS();
-  else openSetup('type');
+  else openSetup(S.welcomed ? 'type' : 'welcome');
 }

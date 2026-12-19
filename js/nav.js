@@ -41,7 +41,7 @@
     if (t.line === tripRef) return steps;
     tripRef = t.line;
     const total = t.lineCum[t.lineCum.length - 1];
-    steps = [...t.steps.map(s => ({ ...s })), { d: total, arrive: true, name: t.dest?.name || 'your destination', angle: 0 }];
+    steps = [...t.steps.map(s => ({ ...s })), { d: total, arrive: true, name: t.dest?.via ? 'the end of the loop' : t.dest?.name || 'your destination', angle: 0 }];
     names = null;
     return steps;
   }
@@ -154,8 +154,9 @@
       const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1;
       const f = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
       const off = Math.hypot(ax + dx * f, ay + dy * f), s = t.lineCum[i - 1] + f * (t.lineCum[i] - t.lineCum[i - 1]);
-      // Prefer the stretch just ahead of where we were, so a route that doubles back doesn't confuse us.
-      const score = off + (s < nav.lastS - 40 ? 60 : 0);
+      // Prefer the stretch just ahead of where we were, so a route that doubles back (or a loop,
+      // whose end is its start) doesn't confuse us: no going backwards, no leaping far ahead.
+      const score = off + (s < nav.lastS - 40 ? 60 : 0) + (s > nav.lastS + 400 ? 60 : 0);
       if (!best || score < best.score) best = { s, off, score };
     }
     return best;
@@ -200,8 +201,9 @@
     const text = instruction(next, prev);
     const then = after && !next.arrive && after.d - next.d < 60 ? `, then ${lower(instruction(after, next.name || prev))}` : '';
     if (next.arrive && dist < 25) {
-      speak(`You have arrived at ${next.name}.`);
-      V.toast(`You’ve arrived at ${next.name}.`);
+      speak(t.dest?.via ? 'Loop complete. Nice ride!' : `You have arrived at ${next.name}.`);
+      V.toast(t.dest?.via ? 'Loop complete. Nice ride!' : `You’ve arrived at ${next.name}.`);
+      V.emit('arrived', t);
       stopNav();
       return;
     }
