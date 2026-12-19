@@ -65,6 +65,7 @@
     <input id="q" type="search" placeholder="Where to?" autocomplete="off" enterkeyhint="search" aria-label="Search for a destination" aria-controls="results">
     <ul id="results" role="listbox" hidden></ul>
   </div>
+  <button id="commBtn" class="icon commbtn" aria-label="Community: rides from everyone"><span aria-hidden="true">🌍</span><i class="ndot" aria-hidden="true"></i></button>
   <button id="meBtn" class="icon avatar" aria-label="Your rider profile">🛴</button>
   <button id="setBtn" class="icon" aria-label="Settings">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
@@ -131,6 +132,8 @@
   <p id="status" role="status" aria-live="polite"></p>
 
   <section id="funBox" class="funbox" aria-label="Today and your riding"></section>
+
+  <section id="commStrip" class="commstrip" aria-label="Community" hidden></section>
 
   <section id="plusBox" class="plusbox" aria-label="VoltYonder Plus"></section>
 
@@ -296,7 +299,6 @@
   </ul>
   <h3 class="pgroup">⭐ Stand out</h3>
   <ul class="plusfeat">
-    <li><b>Community</b>Post your rides, and like and comment on everyone else’s.</li>
     <li><b>Double XP <i class="new">New</i></b>Level up twice as fast on every mile and challenge.</li>
     <li><b>Plus looks <i class="new">New</i></b>A glowing ⚡ ring on your avatar, exclusive colours and avatars, and the Founding Rider badge if you join during the beta.</li>
   </ul>
@@ -307,7 +309,7 @@
       <tr><td>Range halo, hills and weather</td><td>✓</td><td>✓</td></tr>
       <tr><td>Routes and spoken directions</td><td>✓</td><td>✓</td></tr>
       <tr><td>Ride mode, stats and badges</td><td>✓</td><td>✓ with 2× XP</td></tr>
-      <tr><td>Community feed</td><td>Look</td><td>Post, like, comment</td></tr>
+      <tr><td>Community: post, like and comment</td><td>✓</td><td>✓</td></tr>
       <tr><td>Range coach, rain and battery alerts</td><td>–</td><td>✓</td></tr>
       <tr><td>Battery-saver, multi-stop and GPX routes</td><td>–</td><td>✓</td></tr>
       <tr><td>My Real Range, ride history, reports</td><td>–</td><td>✓</td></tr>
@@ -344,8 +346,9 @@
   <div class="dhead"><h2 id="commTitle">🌍 Community</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p class="hint">Be kind and keep it safe: read the <a href="rules.html" target="_blank">Community Guidelines</a>.</p>
-  <p id="commPlus" class="tease">Anyone can look. <b>VoltYonder Plus</b> riders can post, like and comment. <button type="button" class="link" data-act="plus">See Plus</button></p>
+  <p id="commStats" class="cstats">📸 Rides from riders everywhere. Free for everyone to post, like and comment.</p>
   <button type="button" class="primary big" data-act="c-new">＋ Share a ride</button>
+  <div class="seg csort" role="group" aria-label="Sort the feed"><button type="button" data-act="c-sort" data-sort="new" aria-pressed="true">🆕 Newest</button><button type="button" data-act="c-sort" data-sort="top" aria-pressed="false">🏆 Top this week</button></div>
   <div id="commFeed" class="cfeed"></div>
 </dialog>
 

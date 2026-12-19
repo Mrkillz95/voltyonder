@@ -190,7 +190,8 @@
     V.emit('rideEnded', rec);
     rm.innerHTML = `<div class="rmdone"><span class="bigemoji">${rec.distM > 1600 ? '🏆' : '👏'}</span><h2>${rec.distM > 50 ? 'Nice ride!' : 'Ride ended'}</h2>` +
       `<p>${one(rec.distM / MI)} mi in ${clock(rec.secs)} · top ${Math.round(rec.top * MPH)} mph · used about ${V.pct(Math.max(0, rec.usedPct))}</p>` +
-      (rec.distM > 50 ? `<div class="btnrow"><button type="button" class="primary" data-act="replay" data-id="${rec.id}">▶ Replay</button><button type="button" data-act="share" data-id="${rec.id}">📤 Share card</button><button type="button" data-act="post-ride" data-id="${rec.id}">🌍 Post</button></div>` : '') +
+      (rec.distM > 50 ? `<button type="button" class="primary big rmpost" data-act="post-ride" data-id="${rec.id}">🌍 Share it with the community</button>` +
+        `<div class="btnrow"><button type="button" data-act="replay" data-id="${rec.id}">▶ Replay</button><button type="button" data-act="share" data-id="${rec.id}">📤 Share card</button></div>` : '') +
       '<button type="button" class="link" data-act="rm-close">Done</button></div>';
     if (rec.distM > 1600) V.fun?.confetti?.();
   }

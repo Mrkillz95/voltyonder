@@ -8,8 +8,8 @@
 // IP addresses are only kept as a salted hash, for rate limits.
 //
 // Settings (wrangler.toml [vars] / secrets): ALLOWED_ORIGINS, ADMIN_TOKEN (secret), TURNSTILE_SECRET (secret, optional),
-// PLUS_REQUIRED ("true" once Plus is paid: posting, liking and commenting then need a valid license key),
-// LS_STORE_ID (optional: only accept license keys from this Lemon Squeezy store).
+// LS_STORE_ID (optional: only accept Plus license keys from this Lemon Squeezy store).
+// The community is free for everyone: posting, liking and commenting never need Plus.
 
 const MAX_IMG = 1_500_000;          // bytes, after the app has shrunk it
 const HIDE_AT = 3;                  // reports that hide a post or comment until reviewed
@@ -106,7 +106,6 @@ async function licenseValid(env, key) {
     .bind(h, valid ? 1 : 0, now()).run();
   return valid;
 }
-const needsPlus = async (env, b) => env.PLUS_REQUIRED === 'true' && !(await licenseValid(env, b.license));
 
 async function counts(env) {
   const total = await env.DB.prepare("SELECT value FROM stats WHERE key = 'visitors'").first();
@@ -152,11 +151,20 @@ async function api(req, env, url) {
   if (path === '/api/posts' && method === 'GET') {
     const before = Number(url.searchParams.get('before')) || now() + 1;
     const me = /^[a-f0-9]{64}$/.test(url.searchParams.get('me') || '') ? url.searchParams.get('me') : '';
-    const { results } = await env.DB.prepare(
-      `SELECT p.id, p.author, p.name, p.emoji, p.color, p.caption, p.miles, p.secs, p.vehicle, p.created, p.likes, p.comments,
-              EXISTS(SELECT 1 FROM likes l WHERE l.post = p.id AND l.author = ?) AS liked
-       FROM posts p WHERE p.hidden = 0 AND p.created < ? ORDER BY p.created DESC LIMIT 20`).bind(me, before).all();
-    return json({ posts: results.map(p => postOut(p, me)) });
+    const top = url.searchParams.get('sort') === 'top', skip = Math.max(0, Math.min(400, Number(url.searchParams.get('skip')) || 0));
+    const week = now() - 7 * 864e5;
+    const cols = `SELECT p.id, p.author, p.name, p.emoji, p.color, p.caption, p.miles, p.secs, p.vehicle, p.created, p.likes, p.comments,
+              EXISTS(SELECT 1 FROM likes l WHERE l.post = p.id AND l.author = ?) AS liked FROM posts p`;
+    const { results } = top
+      // Top this week: most liked (then most talked about) posts from the last 7 days.
+      ? await env.DB.prepare(`${cols} WHERE p.hidden = 0 AND p.created > ? ORDER BY p.likes DESC, p.comments DESC, p.created DESC LIMIT 20 OFFSET ?`).bind(me, week, skip).all()
+      : await env.DB.prepare(`${cols} WHERE p.hidden = 0 AND p.created < ? ORDER BY p.created DESC LIMIT 20`).bind(me, before).all();
+    const out = { posts: results.map(p => postOut(p, me)) };
+    if (!url.searchParams.get('before') && !skip) { // first page: how busy the community is
+      const c = await env.DB.prepare('SELECT COUNT(*) AS total, SUM(created > ?) AS week FROM posts WHERE hidden = 0').bind(week).first();
+      out.total = c.total || 0; out.week = c.week || 0;
+    }
+    return json(out, 200, { 'cache-control': 'no-store' });
   }
   if ((m = path.match(/^\/api\/img\/([a-z0-9]{16})$/)) && method === 'GET') {
     const p = await env.DB.prepare('SELECT img, hidden FROM posts WHERE id = ?').bind(m[1]).first();
@@ -169,7 +177,6 @@ async function api(req, env, url) {
     const b = await body(req), author = await whoami(b);
     if (!author) return bad('Missing device key');
     if (b.age13 !== true) return bad('You need to be 13 or older to post.');
-    if (await needsPlus(env, b)) return bad('Posting is part of VoltYonder Plus.', 402);
     const ip = req.headers.get('cf-connecting-ip') || '';
     if (!(await turnstileOk(env, b.turnstile, ip))) return bad('The bot check didn’t pass. Please try again.', 403);
     const iph = await ipHash(req, env), day = now() - 864e5;
@@ -205,7 +212,6 @@ async function api(req, env, url) {
   if ((m = path.match(/^\/api\/posts\/([a-z0-9]{16})\/like$/)) && method === 'POST') {
     const lb = await body(req), author = await whoami(lb);
     if (!author) return bad('Missing device key');
-    if (await needsPlus(env, lb)) return bad('Likes are part of VoltYonder Plus.', 402);
     const p = await env.DB.prepare('SELECT id FROM posts WHERE id = ? AND hidden = 0').bind(m[1]).first();
     if (!p) return bad('Not found', 404);
     const del = await env.DB.prepare('DELETE FROM likes WHERE post = ? AND author = ?').bind(m[1], author).run();
@@ -225,7 +231,6 @@ async function api(req, env, url) {
     const b = await body(req), author = await whoami(b);
     if (!author) return bad('Missing device key');
     if (b.age13 !== true) return bad('You need to be 13 or older to comment.');
-    if (await needsPlus(env, b)) return bad('Comments are part of VoltYonder Plus.', 402);
     const text = clean(b.text, 300);
     if (!text) return bad('Write something first.');
     const p = await env.DB.prepare('SELECT id FROM posts WHERE id = ? AND hidden = 0').bind(m[1]).first();

@@ -1,6 +1,6 @@
 /* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
-// VoltYonder Community: a public feed of ride pictures with likes and comments (a Plus feature:
-// anyone can look; Plus riders can post, like and comment). Talks to the Community server
+// VoltYonder Community: a public feed of ride pictures with likes and comments, free for everyone
+// (no Plus needed). It shows up on the main panel, in the top bar and after every ride. Talks to the Community server
 // (community/worker.js on Cloudflare). No accounts: a random key on this device proves which posts
 // are yours. Pictures are re-drawn before upload, which drops any location data in photos, and ride
 // cards leave out the first and last 300 m of the route.
@@ -12,7 +12,6 @@
   const API = CFG.community;
   const PK = P?.key || (k => k);
   const KEY = PK('voltyonder.author'), AGE = 'voltyonder.age13';
-  const plusOn = () => V.plusOn();
   const one = x => x < 10 ? x.toFixed(1) : Math.round(x).toLocaleString();
 
   // This device's private key (kept here only); the server only ever sees what it can't reverse.
@@ -39,12 +38,6 @@
     if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
     return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   };
-  const needPlus = () => {
-    if (plusOn()) return false;
-    V.toast('Posting, likes and comments are part of VoltYonder Plus.');
-    V.openPlus?.();
-    return true;
-  };
   const closeOnBackdrop = dlg => dlg.addEventListener('click', e => {
     const r = dlg.getBoundingClientRect();
     const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
@@ -54,12 +47,12 @@
   // ---------- the feed
   const dlg = $('#commDlg'), postDlg = $('#postDlg');
   closeOnBackdrop(dlg); closeOnBackdrop(postDlg);
-  let posts = [], loading = false, done = false, openComments = new Set(), commentCache = {};
+  let posts = [], loading = false, done = false, openComments = new Set(), commentCache = {}, sort = 'new', focusId = '';
   function card(p) {
     const color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : 'var(--accent)';
     const stats = [p.miles != null && `${one(p.miles)} mi`, p.secs && `${Math.round(p.secs / 60)} min`, p.vehicle].filter(Boolean).join(' · ');
     const open = openComments.has(p.id), cs = commentCache[p.id];
-    return `<article class="cpost" data-post="${p.id}">` +
+    return `<article class="cpost${p.id === focusId ? ' focus' : ''}" data-post="${p.id}">` +
       `<header><span class="cav" style="border-color:${color}">${esc(p.emoji)}</span><div><b>${esc(p.name)}</b><small>${esc(ago(p.created))}${stats ? ' · ' + esc(stats) : ''}</small></div>` +
       `<button type="button" class="more" data-act="c-more" aria-label="More">⋯</button></header>` +
       `<img src="${API}${p.img}" alt="Ride picture from ${esc(p.name)}" loading="lazy">` +
@@ -68,40 +61,55 @@
       (p.caption ? `<p class="ccap"><b>${esc(p.name)}</b> ${esc(p.caption)}</p>` : '') +
       (open ? `<div class="ccoms">${cs ? cs.map(c => `<p data-comment="${c.id}"><b>${esc(c.emoji)} ${esc(c.name)}</b> ${esc(c.text)} <small>${esc(ago(c.created))}</small>` +
         `<button type="button" class="link" data-act="${c.mine ? 'c-delcom' : 'c-repcom'}">${c.mine ? 'Delete' : 'Report'}</button></p>`).join('') || '<p class="hint">No comments yet. Say something nice!</p>' : '<p class="hint">Loading…</p>'}` +
-        `<form class="cform" data-act="c-addcom"><input name="t" maxlength="300" placeholder="${plusOn() ? 'Add a comment…' : 'Join Plus to comment'}" autocomplete="off"><button type="submit">Post</button></form></div>` : '') +
+        `<form class="cform" data-act="c-addcom"><input name="t" maxlength="300" placeholder="Add a comment…" autocomplete="off"><button type="submit">Post</button></form></div>` : '') +
       '</article>';
   }
   function paintFeed() {
     const list = $('#commFeed');
+    const empty = sort === 'top' ? 'No posts this week yet. Share one and it could be the top ride! 🏆' : 'No posts yet. Be the first to share a ride! 🛴';
     list.innerHTML = posts.map(card).join('') +
-      (loading ? '<p class="hint center">Loading…</p>' : done ? (posts.length ? '<p class="hint center">That’s everything so far.</p>' : '<p class="hint center">No posts yet. Be the first to share a ride! 🛴</p>')
+      (loading ? '<p class="hint center">Loading…</p>' : done ? (posts.length ? '<p class="hint center">That’s everything so far.</p>' : `<p class="hint center">${empty}</p>`)
         : '<button type="button" class="link center" data-act="c-more-posts">Show more</button>');
+    document.querySelectorAll('.csort button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sort === sort)));
+  }
+  function paintStats(r) {
+    if (!Number.isFinite(r?.total)) return;
+    $('#commStats').innerHTML = r.total ? `📸 <b>${r.week.toLocaleString()}</b> ride${r.week === 1 ? '' : 's'} shared this week · <b>${r.total.toLocaleString()}</b> in all` : '📸 The feed is brand new. Your ride could be the first!';
   }
   async function loadMore(reset = false) {
     if (loading) return;
     if (reset) { posts = []; done = false; }
     loading = true; paintFeed();
     try {
-      const before = posts.length ? posts[posts.length - 1].created : '';
-      const r = await call('GET', `/api/posts?before=${before}&me=${me}`);
+      const q = sort === 'top' ? `sort=top&skip=${posts.length}` : `before=${posts.length ? posts[posts.length - 1].created : ''}`;
+      const r = await call('GET', `/api/posts?${q}&me=${me}`);
       posts.push(...r.posts);
+      paintStats(r);
       if (r.posts.length < 20) done = true;
+      if (sort === 'new' && reset) seen(r.posts[0]?.created);
     } catch {
       V.toast('Couldn’t load the community feed. Check your connection.');
       done = true;
     }
     loading = false; paintFeed();
+    if (focusId) {
+      const el = document.querySelector(`.cpost[data-post="${focusId}"]`);
+      if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      setTimeout(() => { focusId = ''; document.querySelector('.cpost.focus')?.classList.remove('focus'); }, 2500);
+    }
   }
-  function openCommunity() {
-    $('#commPlus').hidden = plusOn();
+  function openCommunity(opts = {}) {
+    const fresh = $('#commBtn')?.classList.contains('new');
+    sort = opts.sort || (opts.focus || fresh ? 'new' : sort); // something new? show it first
+    focusId = opts.focus || '';
     if (!dlg.open) dlg.showModal();
+    seen(newest);
     loadMore(true);
   }
 
   // ---------- posting
   let pic = null; // { b64, from }
   function openPost(rec) {
-    if (needPlus()) return;
     pic = null;
     const rides = V.play?.rides?.() || [];
     $('#postBody').innerHTML =
@@ -172,7 +180,8 @@
       V.toast('Shared! 🎉');
       V.fun?.confetti?.();
       V.emit('posted');
-      openCommunity();
+      openCommunity({ sort: 'new' });
+      loadStrip();
     } catch (e) {
       V.toast(e.message || 'Couldn’t share that. Try again.');
       try { window.turnstile?.reset('#tsBox'); } catch { /* none */ }
@@ -184,7 +193,6 @@
   // ---------- likes, comments, reports
   const postOf = el => posts.find(p => p.id === el.closest('[data-post]')?.dataset.post);
   async function like(p) {
-    if (needPlus()) return;
     p.liked = !p.liked; p.likes += p.liked ? 1 : -1; paintFeed(); // feels instant
     try { const r = await call('POST', `/api/posts/${p.id}/like`, {}); p.liked = r.liked; p.likes = r.likes; }
     catch { p.liked = !p.liked; p.likes += p.liked ? 1 : -1; V.toast('Couldn’t like that right now.'); }
@@ -196,7 +204,6 @@
     paintFeed();
   }
   async function addComment(p, text) {
-    if (needPlus()) return;
     if (!localStorage.getItem(AGE) && !confirm('Are you 13 or older? (Needed to comment.)')) return;
     localStorage.setItem(AGE, '1');
     const prof = P?.cur || {};
@@ -221,6 +228,8 @@
     if (!b) return;
     const a = b.dataset.act;
     if (a === 'community') openCommunity();
+    else if (a === 'c-sort') { sort = b.dataset.sort; loadMore(true); }
+    else if (a === 'c-open') openCommunity({ focus: b.dataset.id });
     else if (a === 'c-new') openPost();
     else if (a === 'post-ride') { const r = (V.play?.rides?.() || []).find(x => String(x.id) === b.dataset.id); openPost(r); }
     else if (a === 'c-more-posts') loadMore();
@@ -257,6 +266,48 @@
     const p = postOf(f), t = f.elements.t.value.trim();
     if (p && t) { f.elements.t.value = ''; addComment(p, t); }
   });
+
+  // ---------- the community on the main screen: a strip of the latest rides, and a 🌍 button with a
+  // dot when there's something new since you last looked
+  const SEEN = PK('voltyonder.commSeen');
+  let newest = 0;
+  function seen(t) {
+    if (t) { localStorage.setItem(SEEN, String(Math.max(t, +localStorage.getItem(SEEN) || 0))); }
+    paintDot();
+  }
+  function paintDot() {
+    const b = $('#commBtn');
+    if (b) b.classList.toggle('new', newest > (+localStorage.getItem(SEEN) || 0));
+  }
+  let strip = null;
+  function paintStrip() {
+    const box = $('#commStrip');
+    if (!box) return;
+    if (!strip) { box.hidden = true; return; }
+    box.hidden = false;
+    const thumbs = strip.posts.slice(0, 10).map(p => {
+      const color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : 'var(--accent)';
+      return `<button type="button" class="cthumb" data-act="c-open" data-id="${p.id}" aria-label="Ride from ${esc(p.name)}${p.miles != null ? ', ' + one(p.miles) + ' miles' : ''}">` +
+        `<img src="${API}${p.img}" alt="" loading="lazy"><span class="cav" style="border-color:${color}">${esc(p.emoji)}</span>` +
+        `<small>${p.likes ? '❤️ ' + p.likes : esc(ago(p.created))}</small></button>`;
+    }).join('');
+    const sub = strip.week ? `${strip.week.toLocaleString()} ride${strip.week === 1 ? '' : 's'} shared this week` : strip.total ? `${strip.total.toLocaleString()} rides shared` : 'Share your rides with everyone';
+    box.innerHTML = `<div class="row"><h3>🌍 Community <small>${esc(sub)}</small></h3><button type="button" class="link" data-act="community">See all ›</button></div>` +
+      `<div class="cstrip"><button type="button" class="cthumb share" data-act="c-new"><b>＋</b><small>Share a ride</small></button>${thumbs}` +
+      (strip.posts.length ? '' : '<p class="hint">No posts yet: be the first! 🛴</p>') + '</div>';
+  }
+  async function loadStrip() {
+    try {
+      const r = await call('GET', `/api/posts?me=${me}`);
+      strip = r;
+      newest = r.posts[0]?.created || 0;
+      if (!localStorage.getItem(SEEN) && newest) localStorage.setItem(SEEN, String(newest)); // first visit: nothing is "new" yet
+    } catch { strip = null; } // server not reachable: the strip stays hidden
+    paintStrip(); paintDot();
+  }
+  setTimeout(loadStrip, 1500);
+  setInterval(() => { if (document.visibilityState === 'visible') loadStrip(); }, 5 * 60e3);
+  $('#commBtn')?.addEventListener('click', () => openCommunity());
 
   // ---------- live counter: everyone who has opened VoltYonder, and who's on it right now
   // Each device makes a random ID (nothing personal) so it's only counted once.
@@ -357,5 +408,5 @@
   if (location.hash === '#feedback') setTimeout(() => openFeedback('other'), 600);
   addEventListener('hashchange', () => { if (location.hash === '#feedback') openFeedback('other'); });
 
-  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true), counts: () => last, feedback: openFeedback };
+  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true), counts: () => last, feedback: openFeedback, strip: loadStrip };
 })();
