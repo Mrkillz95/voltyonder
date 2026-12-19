@@ -179,7 +179,7 @@
     if (rec.distM > 50) { const list = loadRides(); list.unshift(rec); saveRides(list); }
     rm.innerHTML = `<div class="rmdone"><span class="bigemoji">${rec.distM > 1600 ? '🏆' : '👏'}</span><h2>${rec.distM > 50 ? 'Nice ride!' : 'Ride ended'}</h2>` +
       `<p>${one(rec.distM / MI)} mi in ${clock(rec.secs)} · top ${Math.round(rec.top * MPH)} mph · used about ${V.pct(Math.max(0, rec.usedPct))}</p>` +
-      (rec.distM > 50 ? `<div class="btnrow"><button type="button" class="primary" data-act="replay" data-id="${rec.id}">▶ Replay</button><button type="button" data-act="share" data-id="${rec.id}">📤 Share card</button></div>` : '') +
+      (rec.distM > 50 ? `<div class="btnrow"><button type="button" class="primary" data-act="replay" data-id="${rec.id}">▶ Replay</button><button type="button" data-act="share" data-id="${rec.id}">📤 Share card</button><button type="button" data-act="post-ride" data-id="${rec.id}">🌍 Post</button></div>` : '') +
       '<button type="button" class="link" data-act="rm-close">Done</button></div>';
     if (rec.distM > 1600) V.fun?.confetti?.();
   }
@@ -207,8 +207,18 @@
     replayRaf = requestAnimationFrame(step);
     setTimeout(() => { replayLine?.remove(); replayDot?.remove(); replayLine = replayDot = null; }, dur + 15000);
   }
+  // Routes start and end at home more often than not, so shared pictures leave out the first and
+  // last 300 m: friends see the ride, not where you live.
+  function trimTrack(track, m = 300) {
+    if (track.length < 3) return track;
+    const d = [0];
+    for (let i = 1; i < track.length; i++) d.push(d[i - 1] + M.dist({ lat: track[i - 1][0], lon: track[i - 1][1] }, { lat: track[i][0], lon: track[i][1] }));
+    const total = d[d.length - 1];
+    if (total < 3 * m) return track.slice(Math.floor(track.length / 4), Math.ceil(track.length * 3 / 4)); // short ride: keep the middle half
+    return track.filter((_, i) => d[i] >= m && d[i] <= total - m);
+  }
   // A picture of the ride (route shape and stats) to share or save.
-  async function shareCard(rec) {
+  function drawCard(rec) {
     const W = 1080, H = 1350, c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d'), accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4f6bff';
@@ -224,8 +234,8 @@
     g.fillText(`${new Date(rec.t0).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · ${rec.vname || ''}`, 70, 185);
     // the route, scaled into a box
     const box = { x: 90, y: 250, w: 900, h: 640 };
-    const lat0 = rec.track[0][0], kx = Math.cos(lat0 * Math.PI / 180);
-    const xs = rec.track.map(p => p[1] * kx), ys = rec.track.map(p => -p[0]);
+    const track = trimTrack(rec.track), lat0 = track[0][0], kx = Math.cos(lat0 * Math.PI / 180);
+    const xs = track.map(p => p[1] * kx), ys = track.map(p => -p[0]);
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
     const sc = Math.min(box.w / ((maxX - minX) || 1e-6), box.h / ((maxY - minY) || 1e-6));
     const ox = box.x + (box.w - (maxX - minX) * sc) / 2, oy = box.y + (box.h - (maxY - minY) * sc) / 2;
@@ -249,6 +259,10 @@
     g.fillText('⚡ VoltYonder', 70, H - 50);
     g.fillStyle = '#9aa3b5'; g.font = '500 34px Inter, system-ui, sans-serif';
     g.textAlign = 'right'; g.fillText('voltyonder.com', W - 70, H - 50);
+    return c;
+  }
+  async function shareCard(rec) {
+    const c = drawCard(rec);
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
     const day = new Date(rec.t0), stamp = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
     const file = new File([blob], `voltyonder-ride-${stamp}.png`, { type: 'image/png' });
@@ -269,7 +283,7 @@
     const list = loadRides().slice(0, 8);
     if (!list.length) return '<p class="hint">Tap 🏁 Ride mode on your next ride to record it here, with a replay and a picture card to share.</p>';
     return '<h3>Recent rides</h3><ul class="recent">' + list.map(r => `<li><div><b>${one(r.distM / MI)} mi · ${clock(r.secs)}</b><small>${new Date(r.t0).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · top ${Math.round(r.top * MPH)} mph</small></div>` +
-      `<button type="button" data-act="replay" data-id="${r.id}" aria-label="Replay">▶</button><button type="button" data-act="share" data-id="${r.id}" aria-label="Share card">📤</button></li>`).join('') + '</ul>';
+      `<button type="button" data-act="replay" data-id="${r.id}" aria-label="Replay">▶</button><button type="button" data-act="share" data-id="${r.id}" aria-label="Share card">📤</button><button type="button" data-act="post-ride" data-id="${r.id}" aria-label="Post to the community">🌍</button></li>`).join('') + '</ul>';
   }
 
   document.addEventListener('click', e => {
@@ -283,5 +297,5 @@
     else if (a === 'share') { const r = rec(); if (r) shareCard(r); }
   });
 
-  V.play = { ridesHtml, startRideMode, endRideMode, replay, shareCard, toggleExplore, estimate, rides: loadRides, active: () => !!ride };
+  V.play = { drawCard, trimTrack, ridesHtml, startRideMode, endRideMode, replay, shareCard, toggleExplore, estimate, rides: loadRides, active: () => !!ride };
 })();

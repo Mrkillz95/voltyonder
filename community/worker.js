@@ -1,0 +1,280 @@
+// VoltYonder Community server: a Cloudflare Worker with a D1 database (free plan).
+// Public ride posts with a picture, likes, comments, reporting (3 reports hide a post or comment
+// until the admin looks), and a small admin page at /admin.
+//
+// No accounts: each rider's device keeps a random secret; the server only stores its SHA-256 ("author"),
+// which proves who posted (to delete your own posts) without storing anything that identifies a person.
+// IP addresses are only kept as a salted hash, for rate limits.
+//
+// Settings (wrangler.toml [vars] / secrets): ALLOWED_ORIGINS, ADMIN_TOKEN (secret), TURNSTILE_SECRET (secret, optional).
+
+const MAX_IMG = 1_500_000;          // bytes, after the app has shrunk it
+const HIDE_AT = 3;                  // reports that hide a post or comment until reviewed
+const LIMITS = { postsPerDay: 5, postsPerIpDay: 10, commentsPerHour: 30, commentsPerIpHour: 60 };
+
+const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...extra } });
+const bad = (msg, status = 400) => json({ error: msg }, status);
+const now = () => Date.now();
+const newId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+async function sha(text) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
+
+function cors(req, env) {
+  const origin = req.headers.get('origin') || '';
+  const allowed = (env.ALLOWED_ORIGINS || 'https://voltyonder.com').split(',').map(s => s.trim());
+  return allowed.includes(origin) ? {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+    'access-control-allow-headers': 'content-type, authorization',
+    'access-control-max-age': '86400',
+    vary: 'origin',
+  } : {};
+}
+
+async function body(req) { try { return await req.json(); } catch { return {}; } }
+async function whoami(b) {
+  const secret = String(b.secret || '');
+  if (!/^[a-f0-9]{32,64}$/.test(secret)) return null;
+  return sha('vy-author:' + secret);
+}
+const ipHash = async (req, env) => (await sha('vy-ip:' + (env.IP_SALT || 'voltyonder') + ':' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+
+async function turnstileOk(env, token, ip) {
+  if (!env.TURNSTILE_SECRET) return true; // not set up: rate limits and reports still apply
+  if (!token) return false;
+  const form = new FormData();
+  form.append('secret', env.TURNSTILE_SECRET);
+  form.append('response', token);
+  if (ip) form.append('remoteip', ip);
+  const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
+  return !!(await r.json()).success;
+}
+
+function decodeImage(b64) {
+  const s = String(b64 || '').replace(/^data:image\/jpeg;base64,/, '');
+  if (!s || s.length > MAX_IMG * 1.4) return null;
+  let bin;
+  try { bin = atob(s); } catch { return null; }
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  // Only JPEGs (the app re-draws every picture, which also drops any location data in it).
+  if (bytes.length > MAX_IMG || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return null;
+  return bytes;
+}
+
+const postOut = (p, me) => ({
+  id: p.id, name: p.name, emoji: p.emoji, color: p.color, caption: p.caption, miles: p.miles, secs: p.secs,
+  vehicle: p.vehicle, created: p.created, likes: p.likes, comments: p.comments, mine: !!me && p.author === me,
+  liked: !!p.liked, img: `/api/img/${p.id}`,
+});
+
+async function report(env, kind, target, author, reason) {
+  const table = kind === 'post' ? 'posts' : 'comments';
+  const row = await env.DB.prepare(`SELECT id FROM ${table} WHERE id = ?`).bind(target).first();
+  if (!row) return bad('Not found', 404);
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO reports (kind, target, author, reason, created) VALUES (?, ?, ?, ?, ?)')
+    .bind(kind, target, author, clean(reason, 200), now()).run();
+  if (ins.meta.changes) {
+    await env.DB.prepare(`UPDATE ${table} SET reports = reports + 1, hidden = CASE WHEN reports + 1 >= ? THEN 1 ELSE hidden END WHERE id = ?`).bind(HIDE_AT, target).run();
+  }
+  return json({ ok: true });
+}
+
+async function api(req, env, url) {
+  const path = url.pathname, method = req.method;
+  let m;
+
+  // ----- the feed
+  if (path === '/api/posts' && method === 'GET') {
+    const before = Number(url.searchParams.get('before')) || now() + 1;
+    const me = /^[a-f0-9]{64}$/.test(url.searchParams.get('me') || '') ? url.searchParams.get('me') : '';
+    const { results } = await env.DB.prepare(
+      `SELECT p.id, p.author, p.name, p.emoji, p.color, p.caption, p.miles, p.secs, p.vehicle, p.created, p.likes, p.comments,
+              EXISTS(SELECT 1 FROM likes l WHERE l.post = p.id AND l.author = ?) AS liked
+       FROM posts p WHERE p.hidden = 0 AND p.created < ? ORDER BY p.created DESC LIMIT 20`).bind(me, before).all();
+    return json({ posts: results.map(p => postOut(p, me)) });
+  }
+  if ((m = path.match(/^\/api\/img\/([a-z0-9]{16})$/)) && method === 'GET') {
+    const p = await env.DB.prepare('SELECT img, hidden FROM posts WHERE id = ?').bind(m[1]).first();
+    if (!p || p.hidden) return new Response('Not found', { status: 404 });
+    return new Response(new Uint8Array(p.img), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
+  }
+
+  // ----- posting
+  if (path === '/api/posts' && method === 'POST') {
+    const b = await body(req), author = await whoami(b);
+    if (!author) return bad('Missing device key');
+    if (b.age13 !== true) return bad('You need to be 13 or older to post.');
+    const ip = req.headers.get('cf-connecting-ip') || '';
+    if (!(await turnstileOk(env, b.turnstile, ip))) return bad('The bot check didn’t pass. Please try again.', 403);
+    const iph = await ipHash(req, env), day = now() - 864e5;
+    const mine = await env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE author = ? AND created > ?').bind(author, day).first();
+    const fromIp = await env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE ip = ? AND created > ?').bind(iph, day).first();
+    if (mine.n >= LIMITS.postsPerDay || fromIp.n >= LIMITS.postsPerIpDay) return bad('That’s the most posts for today. Try again tomorrow.', 429);
+    const img = decodeImage(b.img);
+    if (!img) return bad('The picture couldn’t be used (JPEG up to 1.5 MB).');
+    const name = clean(b.name, 24) || 'Rider', emoji = clean(b.emoji, 8) || '🛴', caption = clean(b.caption, 280);
+    const color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '';
+    const miles = Number.isFinite(+b.miles) && b.miles !== null ? Math.max(0, Math.min(500, +b.miles)) : null;
+    const secs = Number.isFinite(+b.secs) && b.secs !== null ? Math.max(0, Math.min(86400, Math.round(+b.secs))) : null;
+    const id = newId();
+    await env.DB.prepare(`INSERT INTO posts (id, author, name, emoji, color, caption, img, miles, secs, vehicle, created, ip)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, author, name, emoji, color, caption, img, miles, secs, clean(b.vehicle, 60), now(), iph).run();
+    return json({ ok: true, id });
+  }
+  if ((m = path.match(/^\/api\/posts\/([a-z0-9]{16})$/)) && method === 'DELETE') {
+    const author = await whoami(await body(req));
+    const p = await env.DB.prepare('SELECT author FROM posts WHERE id = ?').bind(m[1]).first();
+    if (!p) return bad('Not found', 404);
+    if (!author || p.author !== author) return bad('Only the person who posted it can delete it.', 403);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(m[1]),
+      env.DB.prepare('DELETE FROM likes WHERE post = ?').bind(m[1]),
+      env.DB.prepare('DELETE FROM comments WHERE post = ?').bind(m[1]),
+    ]);
+    return json({ ok: true });
+  }
+
+  // ----- likes
+  if ((m = path.match(/^\/api\/posts\/([a-z0-9]{16})\/like$/)) && method === 'POST') {
+    const author = await whoami(await body(req));
+    if (!author) return bad('Missing device key');
+    const p = await env.DB.prepare('SELECT id FROM posts WHERE id = ? AND hidden = 0').bind(m[1]).first();
+    if (!p) return bad('Not found', 404);
+    const del = await env.DB.prepare('DELETE FROM likes WHERE post = ? AND author = ?').bind(m[1], author).run();
+    let liked = false;
+    if (!del.meta.changes) { await env.DB.prepare('INSERT INTO likes (post, author) VALUES (?, ?)').bind(m[1], author).run(); liked = true; }
+    const row = await env.DB.prepare('UPDATE posts SET likes = (SELECT COUNT(*) FROM likes WHERE post = ?) WHERE id = ? RETURNING likes').bind(m[1], m[1]).first();
+    return json({ liked, likes: row.likes });
+  }
+
+  // ----- comments
+  if ((m = path.match(/^\/api\/posts\/([a-z0-9]{16})\/comments$/)) && method === 'GET') {
+    const me = /^[a-f0-9]{64}$/.test(url.searchParams.get('me') || '') ? url.searchParams.get('me') : '';
+    const { results } = await env.DB.prepare('SELECT id, author, name, emoji, text, created FROM comments WHERE post = ? AND hidden = 0 ORDER BY created LIMIT 200').bind(m[1]).all();
+    return json({ comments: results.map(c => ({ id: c.id, name: c.name, emoji: c.emoji, text: c.text, created: c.created, mine: !!me && c.author === me })) });
+  }
+  if ((m = path.match(/^\/api\/posts\/([a-z0-9]{16})\/comments$/)) && method === 'POST') {
+    const b = await body(req), author = await whoami(b);
+    if (!author) return bad('Missing device key');
+    if (b.age13 !== true) return bad('You need to be 13 or older to comment.');
+    const text = clean(b.text, 300);
+    if (!text) return bad('Write something first.');
+    const p = await env.DB.prepare('SELECT id FROM posts WHERE id = ? AND hidden = 0').bind(m[1]).first();
+    if (!p) return bad('Not found', 404);
+    const iph = await ipHash(req, env), hour = now() - 36e5;
+    const mine = await env.DB.prepare('SELECT COUNT(*) AS n FROM comments WHERE author = ? AND created > ?').bind(author, hour).first();
+    const fromIp = await env.DB.prepare('SELECT COUNT(*) AS n FROM comments WHERE ip = ? AND created > ?').bind(iph, hour).first();
+    if (mine.n >= LIMITS.commentsPerHour || fromIp.n >= LIMITS.commentsPerIpHour) return bad('Slow down a little: try again in a while.', 429);
+    const id = newId();
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO comments (id, post, author, name, emoji, text, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, m[1], author, clean(b.name, 24) || 'Rider', clean(b.emoji, 8) || '🛴', text, now(), iph),
+      env.DB.prepare('UPDATE posts SET comments = (SELECT COUNT(*) FROM comments WHERE post = ? AND hidden = 0) WHERE id = ?').bind(m[1], m[1]),
+    ]);
+    return json({ ok: true, id });
+  }
+  if ((m = path.match(/^\/api\/comments\/([a-z0-9]{16})$/)) && method === 'DELETE') {
+    const author = await whoami(await body(req));
+    const c = await env.DB.prepare('SELECT author, post FROM comments WHERE id = ?').bind(m[1]).first();
+    if (!c) return bad('Not found', 404);
+    if (!author || c.author !== author) return bad('Only the person who wrote it can delete it.', 403);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM comments WHERE id = ?').bind(m[1]),
+      env.DB.prepare('UPDATE posts SET comments = (SELECT COUNT(*) FROM comments WHERE post = ? AND hidden = 0) WHERE id = ?').bind(c.post, c.post),
+    ]);
+    return json({ ok: true });
+  }
+
+  // ----- reports
+  if (path === '/api/report' && method === 'POST') {
+    const b = await body(req), author = await whoami(b);
+    if (!author) return bad('Missing device key');
+    if (!['post', 'comment'].includes(b.kind) || !/^[a-z0-9]{16}$/.test(b.id || '')) return bad('Bad report');
+    return report(env, b.kind, b.id, author, b.reason);
+  }
+
+  // ----- admin (Authorization: Bearer ADMIN_TOKEN)
+  if (path.startsWith('/api/admin/')) {
+    const auth = req.headers.get('authorization') || '';
+    if (!env.ADMIN_TOKEN || auth !== `Bearer ${env.ADMIN_TOKEN}`) return bad('Not allowed', 401);
+    if (path === '/api/admin/queue' && method === 'GET') {
+      const posts = (await env.DB.prepare('SELECT id, name, emoji, caption, created, reports, hidden FROM posts WHERE reports > 0 OR hidden = 1 ORDER BY hidden DESC, reports DESC, created DESC LIMIT 100').all()).results;
+      const recent = (await env.DB.prepare('SELECT id, name, emoji, caption, created, reports, hidden FROM posts ORDER BY created DESC LIMIT 50').all()).results;
+      const comments = (await env.DB.prepare('SELECT id, post, name, emoji, text, created, reports, hidden FROM comments WHERE reports > 0 OR hidden = 1 ORDER BY hidden DESC, reports DESC, created DESC LIMIT 100').all()).results;
+      return json({ posts, recent, comments });
+    }
+    if (path === '/api/admin/img' && method === 'GET') { // see hidden pictures too
+      const p = await env.DB.prepare('SELECT img FROM posts WHERE id = ?').bind(url.searchParams.get('id') || '').first();
+      return p ? new Response(new Uint8Array(p.img), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } }) : new Response('Not found', { status: 404 });
+    }
+    if (path === '/api/admin/action' && method === 'POST') {
+      const b = await body(req), table = b.kind === 'comment' ? 'comments' : 'posts';
+      if (!/^[a-z0-9]{16}$/.test(b.id || '')) return bad('Bad id');
+      if (b.action === 'delete') {
+        if (table === 'posts') {
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(b.id),
+            env.DB.prepare('DELETE FROM likes WHERE post = ?').bind(b.id),
+            env.DB.prepare('DELETE FROM comments WHERE post = ?').bind(b.id),
+          ]);
+        } else {
+          const c = await env.DB.prepare('SELECT post FROM comments WHERE id = ?').bind(b.id).first();
+          await env.DB.prepare('DELETE FROM comments WHERE id = ?').bind(b.id).run();
+          if (c) await env.DB.prepare('UPDATE posts SET comments = (SELECT COUNT(*) FROM comments WHERE post = ? AND hidden = 0) WHERE id = ?').bind(c.post, c.post).run();
+        }
+      } else if (b.action === 'restore') {
+        await env.DB.prepare(`UPDATE ${table} SET hidden = 0, reports = 0 WHERE id = ?`).bind(b.id).run();
+        await env.DB.prepare('DELETE FROM reports WHERE kind = ? AND target = ?').bind(b.kind === 'comment' ? 'comment' : 'post', b.id).run();
+      } else if (b.action === 'hide') {
+        await env.DB.prepare(`UPDATE ${table} SET hidden = 1 WHERE id = ?`).bind(b.id).run();
+      } else return bad('Bad action');
+      return json({ ok: true });
+    }
+  }
+  return bad('Not found', 404);
+}
+
+const ADMIN_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoltYonder Community admin</title><meta name="robots" content="noindex">
+<style>body{font:15px/1.4 system-ui,sans-serif;margin:0 auto;max-width:900px;padding:16px;background:#0b0f1a;color:#e8ebf2}
+h1{font-size:22px}h2{font-size:17px;margin-top:24px}.row{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid #2a3145;border-radius:12px;margin:8px 0}
+.row img{width:96px;height:120px;object-fit:cover;border-radius:8px;background:#222}.row div{flex:1}.row small{color:#9aa3b5}
+button{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid #3a4360;background:#1a2133;color:#fff;font-weight:600;margin-left:4px}
+.del{background:#7f1d1d;border-color:#b91c1c}.hid{color:#f59e0b;font-weight:700}input{min-height:36px;padding:0 10px;border-radius:8px;border:1px solid #3a4360;background:#111827;color:#fff;width:320px}</style></head>
+<body><h1>⚡ VoltYonder Community admin</h1><p>Posts and comments with 3 reports are hidden automatically until you restore or delete them.</p>
+<p><input id="tok" type="password" placeholder="Admin token"> <button id="go">Open</button></p><div id="out"></div>
+<script>
+const $=s=>document.querySelector(s);let T=sessionStorage.getItem('vyAdmin')||'';$('#tok').value=T;
+const call=(p,o={})=>fetch(p,{...o,headers:{authorization:'Bearer '+T,'content-type':'application/json'}});
+async function img(id){const r=await call('/api/admin/img?id='+id);return r.ok?URL.createObjectURL(await r.blob()):''}
+async function load(){T=$('#tok').value.trim();sessionStorage.setItem('vyAdmin',T);const r=await call('/api/admin/queue');if(!r.ok){$('#out').textContent='Wrong token.';return}
+const d=await r.json(),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),when=t=>new Date(t).toLocaleString();
+const post=p=>'<div class="row" data-id="'+p.id+'"><img data-img="'+p.id+'"><div><b>'+esc(p.emoji+' '+p.name)+'</b> <small>'+when(p.created)+' · '+p.reports+' reports</small>'+(p.hidden?' <span class="hid">HIDDEN</span>':'')+'<br>'+esc(p.caption)+'</div><button data-a="restore" data-k="post">Restore</button><button data-a="hide" data-k="post">Hide</button><button class="del" data-a="delete" data-k="post">Delete</button></div>';
+const com=c=>'<div class="row" data-id="'+c.id+'"><div><b>'+esc(c.emoji+' '+c.name)+'</b> <small>'+when(c.created)+' · '+c.reports+' reports</small>'+(c.hidden?' <span class="hid">HIDDEN</span>':'')+'<br>'+esc(c.text)+'</div><button data-a="restore" data-k="comment">Restore</button><button class="del" data-a="delete" data-k="comment">Delete</button></div>';
+$('#out').innerHTML='<h2>Reported or hidden posts ('+d.posts.length+')</h2>'+(d.posts.map(post).join('')||'<p>None 🎉</p>')+'<h2>Reported or hidden comments ('+d.comments.length+')</h2>'+(d.comments.map(com).join('')||'<p>None 🎉</p>')+'<h2>Newest posts</h2>'+d.recent.map(post).join('');
+for(const el of document.querySelectorAll('[data-img]'))img(el.dataset.img).then(u=>{if(u)el.src=u})}
+$('#go').onclick=load;if(T)load();
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const id=b.closest('[data-id]').dataset.id;
+if(b.dataset.a==='delete'&&!confirm('Delete for good?'))return;await call('/api/admin/action',{method:'POST',body:JSON.stringify({kind:b.dataset.k,id,action:b.dataset.a})});load()});
+</script></body></html>`;
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), headers = cors(req, env);
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    if (url.pathname === '/admin') return new Response(ADMIN_PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' } });
+    if (url.pathname === '/') return json({ ok: true, service: 'VoltYonder Community' }, 200, headers);
+    try {
+      const res = await api(req, env, url);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
+    } catch (e) {
+      return json({ error: 'Server error' }, 500, headers);
+    }
+  },
+};

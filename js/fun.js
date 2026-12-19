@@ -372,7 +372,7 @@
     if (!box || box.dataset.ready) return;
     box.dataset.ready = '1';
     box.innerHTML = '<div id="meRow" class="merow"></div><div id="todayCard" class="today" hidden></div>' +
-      '<div class="funrow"><button type="button" data-act="ridemode">🏁 Ride mode</button><button type="button" data-act="ideas">🔁 Ride ideas</button><button type="button" id="statsBtn" data-act="stats"></button></div>' +
+      '<div class="funrow"><button type="button" data-act="ridemode">🏁 Ride mode</button><button type="button" data-act="ideas">🔁 Ride ideas</button><button type="button" data-act="community">🌍 Community</button><button type="button" id="statsBtn" data-act="stats"></button></div>' +
       '<div id="ideas"></div><details id="chalBox" class="chal"></details>';
     paintStatsLine();
     paintMe();

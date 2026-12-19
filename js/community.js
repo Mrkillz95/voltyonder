@@ -1,0 +1,261 @@
+// VoltYonder Community: a public feed of ride pictures with likes and comments (a Plus feature:
+// anyone can look; Plus riders can post, like and comment). Talks to the Community server
+// (community/worker.js on Cloudflare). No accounts: a random key on this device proves which posts
+// are yours. Pictures are re-drawn before upload, which drops any location data in photos, and ride
+// cards leave out the first and last 300 m of the route.
+(() => {
+  'use strict';
+  const V = window.VY, P = window.VY_PROFILE;
+  if (!V) return;
+  const { $, esc, CFG } = V;
+  const API = CFG.community;
+  const PK = P?.key || (k => k);
+  const KEY = PK('voltyonder.author'), AGE = 'voltyonder.age13';
+  const plusOn = () => V.plusOn();
+  const one = x => x < 10 ? x.toFixed(1) : Math.round(x).toLocaleString();
+
+  // This device's private key (kept here only); the server only ever sees what it can't reverse.
+  let secret = localStorage.getItem(KEY);
+  if (!/^[a-f0-9]{32}$/.test(secret || '')) {
+    secret = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem(KEY, secret); } catch { /* storage full */ }
+  }
+  let me = '';
+  crypto.subtle.digest('SHA-256', new TextEncoder().encode('vy-author:' + secret))
+    .then(d => { me = [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); });
+
+  async function call(method, path, payload) {
+    const r = await fetch(API + path, { method, headers: { 'content-type': 'application/json' }, body: payload ? JSON.stringify({ secret, ...payload }) : undefined });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(data.error || `HTTP ${r.status}`), { status: r.status });
+    return data;
+  }
+  const ago = t => {
+    const s = (Date.now() - t) / 1000;
+    if (s < 60) return 'just now';
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
+    return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  };
+  const needPlus = () => {
+    if (plusOn()) return false;
+    V.toast('Posting, likes and comments are part of VoltYonder Plus.');
+    V.openPlus?.();
+    return true;
+  };
+  const closeOnBackdrop = dlg => dlg.addEventListener('click', e => {
+    const r = dlg.getBoundingClientRect();
+    const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (e.target.closest('[data-close]') || (e.target === dlg && outside)) dlg.close();
+  });
+
+  // ---------- the feed
+  const dlg = $('#commDlg'), postDlg = $('#postDlg');
+  closeOnBackdrop(dlg); closeOnBackdrop(postDlg);
+  let posts = [], loading = false, done = false, openComments = new Set(), commentCache = {};
+  function card(p) {
+    const color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : 'var(--accent)';
+    const stats = [p.miles != null && `${one(p.miles)} mi`, p.secs && `${Math.round(p.secs / 60)} min`, p.vehicle].filter(Boolean).join(' · ');
+    const open = openComments.has(p.id), cs = commentCache[p.id];
+    return `<article class="cpost" data-post="${p.id}">` +
+      `<header><span class="cav" style="border-color:${color}">${esc(p.emoji)}</span><div><b>${esc(p.name)}</b><small>${esc(ago(p.created))}${stats ? ' · ' + esc(stats) : ''}</small></div>` +
+      `<button type="button" class="more" data-act="c-more" aria-label="More">⋯</button></header>` +
+      `<img src="${API}${p.img}" alt="Ride picture from ${esc(p.name)}" loading="lazy">` +
+      `<div class="cacts"><button type="button" data-act="c-like" aria-pressed="${p.liked}" aria-label="Like">${p.liked ? '❤️' : '🤍'} <b>${p.likes || ''}</b></button>` +
+      `<button type="button" data-act="c-comments" aria-expanded="${open}">💬 <b>${p.comments || ''}</b></button></div>` +
+      (p.caption ? `<p class="ccap"><b>${esc(p.name)}</b> ${esc(p.caption)}</p>` : '') +
+      (open ? `<div class="ccoms">${cs ? cs.map(c => `<p data-comment="${c.id}"><b>${esc(c.emoji)} ${esc(c.name)}</b> ${esc(c.text)} <small>${esc(ago(c.created))}</small>` +
+        `<button type="button" class="link" data-act="${c.mine ? 'c-delcom' : 'c-repcom'}">${c.mine ? 'Delete' : 'Report'}</button></p>`).join('') || '<p class="hint">No comments yet. Say something nice!</p>' : '<p class="hint">Loading…</p>'}` +
+        `<form class="cform" data-act="c-addcom"><input name="t" maxlength="300" placeholder="${plusOn() ? 'Add a comment…' : 'Join Plus to comment'}" autocomplete="off"><button type="submit">Post</button></form></div>` : '') +
+      '</article>';
+  }
+  function paintFeed() {
+    const list = $('#commFeed');
+    list.innerHTML = posts.map(card).join('') +
+      (loading ? '<p class="hint center">Loading…</p>' : done ? (posts.length ? '<p class="hint center">That’s everything so far.</p>' : '<p class="hint center">No posts yet. Be the first to share a ride! 🛴</p>')
+        : '<button type="button" class="link center" data-act="c-more-posts">Show more</button>');
+  }
+  async function loadMore(reset = false) {
+    if (loading) return;
+    if (reset) { posts = []; done = false; }
+    loading = true; paintFeed();
+    try {
+      const before = posts.length ? posts[posts.length - 1].created : '';
+      const r = await call('GET', `/api/posts?before=${before}&me=${me}`);
+      posts.push(...r.posts);
+      if (r.posts.length < 20) done = true;
+    } catch {
+      V.toast('Couldn’t load the community feed. Check your connection.');
+      done = true;
+    }
+    loading = false; paintFeed();
+  }
+  function openCommunity() {
+    $('#commPlus').hidden = plusOn();
+    if (!dlg.open) dlg.showModal();
+    loadMore(true);
+  }
+
+  // ---------- posting
+  let pic = null; // { b64, from }
+  function openPost(rec) {
+    if (needPlus()) return;
+    pic = null;
+    const rides = V.play?.rides?.() || [];
+    $('#postBody').innerHTML =
+      `<div class="seg postsrc"><button type="button" data-act="p-src" data-src="ride" aria-pressed="true">🏁 Ride card</button><button type="button" data-act="p-src" data-src="photo" aria-pressed="false">📷 Photo</button></div>` +
+      `<div id="postRide">${rides.length ? `<select id="postRideSel">${rides.slice(0, 10).map(r => `<option value="${r.id}">${new Date(r.t0).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · ${one(r.distM / V.MI)} mi</option>`).join('')}</select>` : '<p class="hint">Ride with 🏁 Ride mode to make a ride card, or post a photo instead.</p>'}</div>` +
+      '<div id="postPhoto" hidden><button type="button" data-act="p-pick">Choose a photo</button><input id="postFile" type="file" accept="image/*" hidden></div>' +
+      '<div class="ppreview"><img id="postImg" alt=""></div>' +
+      '<label>Caption<textarea id="postCap" maxlength="280" rows="2" placeholder="Where did you ride? How was it?"></textarea></label>' +
+      `<label class="check"><input id="postAge" type="checkbox"${localStorage.getItem(AGE) ? ' checked' : ''}> I'm 13 or older, and my post follows the rules</label>` +
+      '<p class="hint">Rules: be kind; no nudity, violence, hate, ads or anyone’s personal details. Anyone can report a post, and 3 reports hide it. Ride cards leave out the start and end of your route, and photo locations are removed.</p>' +
+      '<div id="tsBox"></div>' +
+      '<button type="button" class="primary big" data-act="p-send">Share with everyone</button>';
+    postDlg.showModal();
+    if (rides.length) useRide(rec || rides[0]);
+    mountTurnstile();
+  }
+  const toB64 = c => c.toDataURL('image/jpeg', 0.82);
+  function showPic(b64, from) {
+    pic = { b64, from };
+    const img = $('#postImg');
+    img.src = b64;
+    img.parentElement.classList.add('on');
+  }
+  function useRide(rec) {
+    if (!rec || !V.play?.drawCard) return;
+    const sel = $('#postRideSel');
+    if (sel) sel.value = rec.id;
+    showPic(toB64(V.play.drawCard(rec)), 'ride');
+    postDlg.dataset.ride = rec.id;
+  }
+  async function usePhoto(file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); // re-drawing drops the photo's location data
+      showPic(toB64(c), 'photo');
+    } catch { V.toast('Couldn’t use that picture. Try a JPEG or PNG.'); }
+  }
+  // Cloudflare's free bot check, when it's switched on (CFG.turnstileKey).
+  let tsToken = '', tsLoaded = null;
+  function mountTurnstile() {
+    tsToken = '';
+    if (!CFG.turnstileKey) return;
+    tsLoaded ||= new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.onload = ok; s.onerror = fail;
+      document.head.appendChild(s);
+    });
+    tsLoaded.then(() => window.turnstile?.render('#tsBox', { sitekey: CFG.turnstileKey, callback: t => { tsToken = t; }, 'expired-callback': () => { tsToken = ''; } })).catch(() => {});
+  }
+  async function send(btn) {
+    if (!pic) { V.toast('Pick a ride card or a photo first.'); return; }
+    if (!$('#postAge').checked) { V.toast('Please confirm you’re 13 or older and follow the rules.'); return; }
+    if (CFG.turnstileKey && !tsToken) { V.toast('One moment: finishing the bot check…'); return; }
+    localStorage.setItem(AGE, '1');
+    const prof = P?.cur || {}, rec = pic.from === 'ride' ? (V.play?.rides?.() || []).find(r => String(r.id) === postDlg.dataset.ride) : null;
+    btn.disabled = true; btn.textContent = 'Sharing…';
+    try {
+      await call('POST', '/api/posts', {
+        name: prof.name || 'Rider', emoji: prof.emoji || '🛴', color: prof.color || '', caption: $('#postCap').value,
+        img: pic.b64, miles: rec ? rec.distM / V.MI : null, secs: rec ? rec.secs : null, vehicle: V.vehicle() ? V.vname(V.vehicle()) : '',
+        age13: true, turnstile: tsToken,
+      });
+      postDlg.close();
+      V.toast('Shared! 🎉');
+      V.fun?.confetti?.();
+      V.emit('posted');
+      openCommunity();
+    } catch (e) {
+      V.toast(e.message || 'Couldn’t share that. Try again.');
+      try { window.turnstile?.reset('#tsBox'); } catch { /* none */ }
+      tsToken = '';
+    }
+    btn.disabled = false; btn.textContent = 'Share with everyone';
+  }
+
+  // ---------- likes, comments, reports
+  const postOf = el => posts.find(p => p.id === el.closest('[data-post]')?.dataset.post);
+  async function like(p) {
+    if (needPlus()) return;
+    p.liked = !p.liked; p.likes += p.liked ? 1 : -1; paintFeed(); // feels instant
+    try { const r = await call('POST', `/api/posts/${p.id}/like`, {}); p.liked = r.liked; p.likes = r.likes; }
+    catch { p.liked = !p.liked; p.likes += p.liked ? 1 : -1; V.toast('Couldn’t like that right now.'); }
+    paintFeed();
+  }
+  async function loadComments(p) {
+    try { commentCache[p.id] = (await call('GET', `/api/posts/${p.id}/comments?me=${me}`)).comments; }
+    catch { commentCache[p.id] = []; }
+    paintFeed();
+  }
+  async function addComment(p, text) {
+    if (needPlus()) return;
+    if (!localStorage.getItem(AGE) && !confirm('Are you 13 or older? (Needed to comment.)')) return;
+    localStorage.setItem(AGE, '1');
+    const prof = P?.cur || {};
+    try {
+      await call('POST', `/api/posts/${p.id}/comments`, { name: prof.name || 'Rider', emoji: prof.emoji || '🛴', text, age13: true });
+      p.comments++;
+      await loadComments(p);
+    } catch (e) { V.toast(e.message || 'Couldn’t post that comment.'); }
+  }
+  async function more(p) {
+    const choice = p.mine ? confirm('Delete your post?') && 'delete' : confirm('Report this post as breaking the rules?') && 'report';
+    if (!choice) return;
+    try {
+      if (choice === 'delete') { await call('DELETE', `/api/posts/${p.id}`, {}); posts = posts.filter(x => x !== p); V.toast('Post deleted.'); }
+      else { await call('POST', '/api/report', { kind: 'post', id: p.id }); V.toast('Thanks. We’ll take a look.'); }
+    } catch (e) { V.toast(e.message || 'Couldn’t do that right now.'); }
+    paintFeed();
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const a = b.dataset.act;
+    if (a === 'community') openCommunity();
+    else if (a === 'c-new') openPost();
+    else if (a === 'post-ride') { const r = (V.play?.rides?.() || []).find(x => String(x.id) === b.dataset.id); openPost(r); }
+    else if (a === 'c-more-posts') loadMore();
+    else if (a === 'c-like') { const p = postOf(b); if (p) like(p); }
+    else if (a === 'c-comments') {
+      const p = postOf(b); if (!p) return;
+      if (openComments.has(p.id)) openComments.delete(p.id); else { openComments.add(p.id); loadComments(p); }
+      paintFeed();
+    } else if (a === 'c-more') { const p = postOf(b); if (p) more(p); }
+    else if (a === 'c-repcom' || a === 'c-delcom') {
+      const id = b.closest('[data-comment]')?.dataset.comment, p = postOf(b);
+      if (!id || !p) return;
+      if (a === 'c-delcom' ? !confirm('Delete your comment?') : !confirm('Report this comment as breaking the rules?')) return;
+      (a === 'c-delcom' ? call('DELETE', `/api/comments/${id}`, {}).then(() => { p.comments = Math.max(0, p.comments - 1); }) : call('POST', '/api/report', { kind: 'comment', id }))
+        .then(() => { V.toast(a === 'c-delcom' ? 'Comment deleted.' : 'Thanks. We’ll take a look.'); loadComments(p); })
+        .catch(err => V.toast(err.message || 'Couldn’t do that right now.'));
+    } else if (a === 'p-src') {
+      const photo = b.dataset.src === 'photo';
+      document.querySelectorAll('.postsrc button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      $('#postRide').hidden = photo; $('#postPhoto').hidden = !photo;
+      if (photo) { pic = null; $('#postImg').parentElement.classList.remove('on'); }
+      else { const r = (V.play?.rides?.() || [])[0]; if (r) useRide(r); }
+    } else if (a === 'p-pick') $('#postFile').click();
+    else if (a === 'p-send') send(b);
+  });
+  document.addEventListener('change', e => {
+    if (e.target.id === 'postFile' && e.target.files?.[0]) usePhoto(e.target.files[0]);
+    else if (e.target.id === 'postRideSel') useRide((V.play?.rides?.() || []).find(r => String(r.id) === e.target.value));
+  });
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('[data-act="c-addcom"]');
+    if (!f) return;
+    e.preventDefault();
+    const p = postOf(f), t = f.elements.t.value.trim();
+    if (p && t) { f.elements.t.value = ''; addComment(p, t); }
+  });
+
+  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true) };
+})();

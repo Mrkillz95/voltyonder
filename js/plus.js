@@ -28,6 +28,7 @@
   // ---------- upgrade screen
   const plusDlg = $('#plusDlg');
   closeOnBackdrop(plusDlg);
+  V.openPlus = () => openPlus();
   function openPlus() {
     const c = CFG.plus, beta = c.mode !== 'paid';
     $('#plusMonthly').textContent = c.monthly;

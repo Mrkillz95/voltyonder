@@ -1,0 +1,12 @@
+{
+  "name": "voltyonder-community",
+  "private": true,
+  "description": "VoltYonder Community server (Cloudflare Worker + D1)",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

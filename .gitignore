@@ -1,4 +1,7 @@
+.DS_Store
 .claude/
 .playwright-mcp/
 Thumbs.db
-.DS_Store
+community/.dev.vars
+community/.wrangler/
+community/node_modules/

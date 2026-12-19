@@ -1,0 +1,13 @@
+# VoltYonder Community server (Cloudflare Workers free plan + D1)
+name = "voltyonder-community"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://voltyonder.com,https://www.voltyonder.com,http://localhost:8723"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "voltyonder-community"
+database_id = "00000000-0000-0000-0000-000000000000" # replaced after "wrangler d1 create"
