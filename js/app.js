@@ -28,8 +28,8 @@
     // (a Stripe Payment Link or Lemon Squeezy checkout) and unlocking needs a license check (see README).
     plus: { mode: 'beta', monthly: '$4.99', yearly: '$34.99', checkoutUrl: '' },
     // Community (public ride posts): the Cloudflare Worker in community/ (a local copy while testing on this PC).
-    community: location.hostname === 'localhost' ? 'http://localhost:8787' : 'https://voltyonder-community.workers.dev',
-    turnstileKey: '', // Cloudflare Turnstile site key for the bot check when posting (blank = off)
+    community: location.hostname === 'localhost' ? 'http://localhost:8787' : 'https://voltyonder-community.voltyonder-community.workers.dev',
+    turnstileKey: '0x4AAAAAAG3GdzlFMxabfWzi', // Cloudflare Turnstile site key: the bot check when posting
     // Street name at a spot (for spoken directions): Photon, streets only.
     reverse: p => `https://photon.komoot.io/reverse?lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}&limit=1&lang=en&layer=street`,
     search: (q, near) => `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en${near ? `&lat=${near.lat.toFixed(3)}&lon=${near.lon.toFixed(3)}` : ''}`,

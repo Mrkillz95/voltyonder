@@ -5,3 +5,5 @@ Thumbs.db
 community/.dev.vars
 community/.wrangler/
 community/node_modules/
+community/.admin-token.txt
+community/.ts-secret.tmp

@@ -10,4 +10,4 @@ ALLOWED_ORIGINS = "https://voltyonder.com,https://www.voltyonder.com,http://loca
 [[d1_databases]]
 binding = "DB"
 database_name = "voltyonder-community"
-database_id = "00000000-0000-0000-0000-000000000000" # replaced after "wrangler d1 create"
+database_id = "e2e422c9-940a-461b-b9c4-6100f14076f0"
