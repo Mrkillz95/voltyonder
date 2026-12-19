@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // VoltYonder range model: how much battery a ride takes, from physics.
 // Rolling resistance + air drag + climbing, through motor efficiency, with regen on descents,
 // pedal help on e-bikes, cold-battery loss, battery age and a reserve.

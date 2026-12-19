@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // VoltYonder play: rider profiles screen, the drag-a-pin explorer, Ride mode (a live dashboard),
 // and ride replays with a picture card to share. Rides are kept on this device only.
 (() => {

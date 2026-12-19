@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 /* VoltYonder: how far your e-bike or e-scooter battery will take you. */
 {
   const M = window.VYModel;

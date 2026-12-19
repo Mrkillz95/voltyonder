@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 /* VoltYonder Plus: paid features built on the free app (window.VY comes from js/app.js).
    Everything here runs on the rider's device and is stored in this browser only. */
 {

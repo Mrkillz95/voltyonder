@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // VoltYonder extras: riding stats and badges, today's ride score, and loop-ride ideas.
 // Everything is kept on this device (localStorage); nothing is sent anywhere except the usual
 // weather, route and map lookups.

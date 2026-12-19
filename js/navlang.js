@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // Spoken-direction phrases in 53 languages, for js/nav.js. Each language:
 //   n  its own name
 //   t  turns: left, right, slight left, slight right, sharp left, sharp right, keep left, keep right,

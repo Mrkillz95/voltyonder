@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // VoltYonder spoken turn-by-turn directions. Uses the route's turn hints (from BRouter), street names
 // from Photon, and the filtered GPS from app.js. Nothing here leaves the device except street lookups.
 (() => {

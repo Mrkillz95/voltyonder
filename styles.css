@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 :root {
   color-scheme: light dark;
   --bg: #ffffff;
@@ -736,3 +737,5 @@ p.legal a, .welcome .hint a { color: var(--muted); }
 .seg button[aria-pressed=true] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
 .pluskey { margin-top: 10px; }
 .pluskey .cform input { font-family: ui-monospace, monospace; }
+.fine.copy { margin-top: 2px; }
+.fine.copy a { color: inherit; }

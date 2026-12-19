@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // VoltYonder Community server: a Cloudflare Worker with a D1 database (free plan).
 // Public ride posts with a picture, likes, comments, reporting (3 reports hide a post or comment
 // until the admin looks), and a small admin page at /admin.

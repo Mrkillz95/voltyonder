@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // VoltYonder Community: a public feed of ride pictures with likes and comments (a Plus feature:
 // anyone can look; Plus riders can post, like and comment). Talks to the Community server
 // (community/worker.js on Cloudflare). No accounts: a random key on this device proves which posts

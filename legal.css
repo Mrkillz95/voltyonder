@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 /* VoltYonder: Privacy, Terms and Community Guidelines pages */
 :root { color-scheme: light dark; --bg: #fff; --text: #111827; --muted: #5b6475; --line: #e5e7eb; --accent: #1f4dff; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0b0d11; --text: #e8ebf2; --muted: #9aa3b5; --line: #232a38; --accent: #7b93ff; } }
@@ -15,3 +16,4 @@ li { margin: 4px 0; }
 a { color: var(--accent); }
 .box { padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; }
 nav.other { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; gap: 16px; flex-wrap: wrap; }
+p.copy { margin-top: 14px; font-size: 13px; color: var(--muted); }

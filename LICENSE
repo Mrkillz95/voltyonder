@@ -1,0 +1,21 @@
+Copyright (c) 2026 VoltYonder. All rights reserved.
+
+VoltYonder (https://voltyonder.com), including its source code, design, user interface,
+text, graphics, logo and name, is proprietary. This repository is public only so the
+website can be hosted; that does not grant any licence.
+
+No permission is granted to copy, modify, merge, publish, distribute, sublicense, sell,
+host or create derivative works from any part of VoltYonder, in whole or in part,
+without prior written permission from the copyright holder.
+
+Third-party components keep their own licences and are not covered by this notice:
+  - Leaflet (vendor/leaflet): BSD 2-Clause licence, (c) Volodymyr Agafonkin, CloudMade
+  - Map data (c) OpenStreetMap contributors, ODbL; map tiles from OpenStreetMap and
+    OpenTopoMap (CC-BY-SA); routes by BRouter; heights from AWS Terrain Tiles (USGS 3DEP,
+    SRTM, GMTED2010, Copernicus EU-DEM, ETOPO1 and others); weather from MET Norway
+    (CC BY 4.0); place search by Photon (komoot)
+  - Vehicle names and specifications belong to their manufacturers; each entry in
+    data/vehicles.json links its source
+  - Cloudflare Wrangler and other development tools under community/ (their own licences)
+
+For permission requests, use the feedback form at https://voltyonder.com/#feedback

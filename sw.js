@@ -1,6 +1,7 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // VoltYonder offline support: keeps the app itself available with no signal.
 // Maps, routes, elevation and weather always come fresh from the network.
-const CACHE = 'voltyonder-v31';
+const CACHE = 'voltyonder-v32';
 const SHELL = [
   './',
   'index.html',

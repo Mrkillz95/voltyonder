@@ -90,3 +90,7 @@ To change or add vehicles, edit `data/vehicles.json`, then run `python tools/bui
 | `manifest.webmanifest`, `sw.js`, `icons/` | Install as an app, offline start-up, icons |
 | `desktop/serve.ps1`, `VoltYonder.cmd` | Windows desktop launcher |
 | `vendor/leaflet/` | Leaflet 1.9.4 map library |
+
+## Copyright
+
+© 2026 VoltYonder. All rights reserved. The code is public only so GitHub Pages can host it; it is **not** open source and may not be reused (see `LICENSE`). Third-party parts (Leaflet, map and weather data, vehicle specs) keep their own licences and credits.

@@ -1,3 +1,4 @@
+/* © 2026 VoltYonder. All rights reserved. This code is not licensed for reuse: see LICENSE. */
 // VoltYonder rider profiles. Loaded before everything else: picks the current rider on this device,
 // gives every saved key that rider's suffix (the first rider keeps the plain keys, so nothing moves),
 // and applies their colour. Profiles live only in this browser's storage.
