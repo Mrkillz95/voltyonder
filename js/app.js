@@ -768,6 +768,7 @@
     if (!vehicle()) return openSetup('type');
     if (!o) { toast('First let VoltYonder find you, or tap the map to set your start.'); return; }
     const tok = ++tripTok;
+    if (!wide.matches && $('#panel').classList.contains('hide')) setSheet('min');
     trip = { dest, o, loading: true };
     destMark.setLatLng(LL(dest)).addTo(map);
     routeLine.remove(); deadLine.remove(); deadMark.remove();
@@ -1273,10 +1274,83 @@
   const panelObs = new ResizeObserver(() => { sizeSheet(); drawChart(); });
   panelObs.observe(panel);
   wide.addEventListener('change', () => { sizeSheet(); map.invalidateSize(); });
-  $('#grip').addEventListener('click', () => {
-    const min = panel.classList.toggle('min');
-    $('#grip').setAttribute('aria-expanded', String(!min));
-  });
+  // Three sizes: full, small (vehicle, range and battery), and slid down out of the way (a strip
+  // with the range). Drag the bar at the top, or pull down on the panel when it's scrolled to the top.
+  const grip = $('#grip'), peek = $('#peek'), SHEET = ['full', 'min', 'hide'];
+  let sheetState = 'full', drag = null;
+  function setSheet(s) {
+    sheetState = s;
+    panel.classList.toggle('min', s === 'min');
+    panel.classList.toggle('hide', s === 'hide');
+    peek.hidden = s !== 'hide';
+    grip.setAttribute('aria-expanded', String(s === 'full'));
+    grip.setAttribute('aria-label', s === 'full' ? 'Make the panel smaller' : 'Show more');
+    paintPeek();
+  }
+  function paintPeek() {
+    if (sheetState !== 'hide') return;
+    const arrive = !$('#trip').hidden && $('#trip .arrive')?.textContent;
+    const html = arrive
+      ? `<b>${esc(arrive)}</b><small>▲ more</small>`
+      : `<b>${esc($('#rangeNum').textContent)} mi</b> one way · ${esc($('#battOut').textContent)} battery<small>▲ more</small>`;
+    if (peek.innerHTML !== html) peek.innerHTML = html;
+  }
+  // Keep the strip's text current (ignoring changes to the strip itself).
+  new MutationObserver(list => { if (list.some(m => !peek.contains(m.target))) paintPeek(); })
+    .observe(panel, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  const tapSheet = () => setSheet(sheetState === 'full' ? 'min' : sheetState === 'min' ? 'full' : 'min');
+
+  function dragStart(y) { drag = { y0: y, y, t0: performance.now(), moved: false }; }
+  function dragMove(y) {
+    drag.y = y;
+    const dy = y - drag.y0;
+    if (Math.abs(dy) > 6) drag.moved = true;
+    if (!drag.moved) return;
+    panel.classList.add('dragging');
+    panel.style.transform = `translateY(${dy > 0 ? dy : dy * 0.25}px)`; // follows the finger down, resists up
+  }
+  function dragEnd() {
+    const d = drag;
+    drag = null;
+    panel.classList.remove('dragging');
+    panel.style.transform = '';
+    if (!d?.moved) return false;
+    const dy = d.y - d.y0, v = dy / Math.max(1, performance.now() - d.t0); // px per ms
+    const i = SHEET.indexOf(sheetState);
+    let next = i;
+    if (dy > 40 || v > 0.6) next = dy > panel.offsetHeight * 0.55 || v > 1.4 ? 2 : Math.min(2, i + 1);
+    else if (dy < -40 || v < -0.6) next = dy < -220 || v < -1.4 ? 0 : Math.max(0, i - 1);
+    if (next !== i) setSheet(SHEET[next]);
+    return true;
+  }
+  for (const el of [grip, peek]) {
+    el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); dragStart(e.clientY); });
+    el.addEventListener('pointermove', e => { if (drag) dragMove(e.clientY); });
+    el.addEventListener('pointerup', () => { if (drag && !dragEnd()) tapSheet(); });
+    el.addEventListener('pointercancel', () => { if (drag) dragEnd(); });
+    el.addEventListener('click', e => { if (e.detail === 0) tapSheet(); }); // keyboard
+  }
+  // Pull the panel itself: down from the top of its scroll, or either way when it's small.
+  let pull = null;
+  panel.addEventListener('touchstart', e => {
+    if (wide.matches || e.target.closest('#grip, #peek, input, select, textarea, .alts')) return;
+    pull = { y: e.touches[0].clientY, top: panel.scrollTop, on: false };
+  }, { passive: true });
+  panel.addEventListener('touchmove', e => {
+    if (!pull) return;
+    const y = e.touches[0].clientY, dy = y - pull.y;
+    if (!pull.on) {
+      const ok = sheetState === 'full' ? pull.top <= 0 && panel.scrollTop <= 0 && dy > 8 : Math.abs(dy) > 8;
+      if (!ok) { if (Math.abs(dy) > 8) pull = null; return; }
+      pull.on = true;
+      dragStart(pull.y);
+    }
+    e.preventDefault();
+    dragMove(y);
+  }, { passive: false });
+  const endPull = () => { if (pull?.on && drag) dragEnd(); pull = null; };
+  panel.addEventListener('touchend', endPull);
+  panel.addEventListener('touchcancel', endPull);
 
   // ---------- install as an app
   let deferred = null;
