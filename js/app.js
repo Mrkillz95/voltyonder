@@ -71,8 +71,9 @@
   }
 
   // ---------- saved settings (this device only)
-  const KEY = 'voltyonder.v1';
-  const OLD_KEYS = ['spokehalo.v1', 'voltrange.v1']; // the app's earlier names
+  // Each rider on this device has their own settings (see js/profile.js); the first keeps the plain key.
+  const KEY = (window.VY_PROFILE?.key || (k => k))('voltyonder.v1');
+  const OLD_KEYS = KEY === 'voltyonder.v1' ? ['spokehalo.v1', 'voltrange.v1'] : []; // the app's earlier names
   const DEF = { vehicleId: null, custom: null, riderLb: 165, cargoLb: 0, battery: 100, reserve: 10, age: 'new', weather: true, mode: { scooter: 'normal', ebike: 'med', moto: 'normal' }, map: 'street',
     plus: { on: false }, calib: {}, garage: [], places: {}, alerts: { voice: true, vibrate: true } };
   const S = load();
@@ -151,7 +152,7 @@
     return 'ebike';
   }
   const iconHtml = (v, cls = 'vic') => `<svg class="${cls}" viewBox="0 0 64 40" aria-hidden="true"><use href="#ic-${iconFor(v)}"/></svg>`;
-  const PHOTO_KEY = 'voltyonder.photos.v1';
+  const PHOTO_KEY = (window.VY_PROFILE?.key || (k => k))('voltyonder.photos.v1');
   const photos = (() => { try { return JSON.parse(localStorage.getItem(PHOTO_KEY) || '{}'); } catch { return {}; } })();
   const photoOf = v => (v && photos[calKey(v)]) || '';
   // The rider's own photo if they added one, otherwise the drawing.
@@ -1414,6 +1415,8 @@
   window.VY = {
     S, save, M, CFG, L, map, $, esc, mi, ft, pct, hm, clamp, LL, FT, MI, ICON, wide, iconFor, avatar,
     ringOrigin: () => ring && { ...ring.o, acc: ring.acc },
+    // How far you can get in a direction (metres in a straight line): one way, and out and back.
+    reach: b => lastRes?.rays ? reachAt(lastRes, b) : null,
     vehicle, vname, calKey, plusOn, prof, origin, on, emit, getJSON, elevations, forecastAt, wxAt, smooth, resample,
     update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH, setSheet,
     gps: () => gps, manualStart: () => manual, trip: () => trip, liveWx: () => wx,

@@ -7,10 +7,13 @@
   if (!V) return;
   const { $, esc, M, S, CFG } = V;
   const MI = M.MI;
-  const KEY = 'voltyonder.stats.v1';
+  const KEY = (window.VY_PROFILE?.key || (k => k))('voltyonder.stats.v1');
   const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const load = () => { try { return { days: {}, badges: {}, n: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { days: {}, badges: {}, n: {} }; } };
   const st = load();
+  st.goal ||= 10;                         // weekly goal, miles
+  st.n ||= {};
+  if (st.daily?.date !== dayKey()) st.daily = { date: dayKey(), n: {}, done: {} };
   let saveT = 0;
   const keep = (now = false) => {
     clearTimeout(saveT);
@@ -36,11 +39,86 @@
     const h = new Date(t).getHours();
     if (h < 7) bump('early');
     if (h >= 21) bump('night');
+    if (h < 12) bumpDay('am');
+    if (h >= 18) bumpDay('pm');
     keep();
     checkBadges();
     paintStatsLine();
   });
   function bump(k, by = 1) { st.n[k] = (st.n[k] || 0) + by; keep(); }
+  function bumpDay(k, by = 1) {
+    if (st.daily.date !== dayKey()) st.daily = { date: dayKey(), n: {}, done: {} };
+    st.daily.n[k] = (st.daily.n[k] || 0) + by;
+    keep();
+  }
+
+  // ---------- XP and rider levels: 10 XP a mile, 50 a badge, plus daily challenges
+  const TITLES = ['Rookie', 'Rider', 'Cruiser', 'Commuter', 'Explorer', 'Trailblazer', 'Road Captain', 'Volt Master', 'Legend'];
+  const xp = () => Math.round(totals().all * 10) + 50 * Object.keys(st.badges).length + (st.n.cxp || 0);
+  const levelFor = x => Math.floor((1 + Math.sqrt(1 + 0.08 * x)) / 2); // level L starts at 50·L·(L-1) XP
+  const floorXp = L => 50 * L * (L - 1);
+  const title = L => L <= TITLES.length ? TITLES[L - 1] : `Legend ${L - TITLES.length + 1}`;
+  function checkLevel() {
+    const L = levelFor(xp());
+    if (!st.level) { st.level = L; keep(); return; }
+    if (L > st.level) {
+      st.level = L; keep(true);
+      confetti();
+      celebrate('⭐', `Level ${L}: ${title(L)}!`, 'Level up');
+    }
+  }
+
+  // ---------- daily challenges: three a day, the same all day, different each day
+  const CHALLENGES = [
+    ['ride1', '🛴', 'Ride 1 mile today', 20, () => totals().today >= 1],
+    ['ride3', '🚀', 'Ride 3 miles today', 40, () => totals().today >= 3],
+    ['am', '🌅', 'Go for a ride before noon', 20, () => (st.daily.n.am || 0) > 0],
+    ['pm', '🌇', 'Go for a ride after 6 PM', 20, () => (st.daily.n.pm || 0) > 0],
+    ['plan', '🗺️', 'Plan a trip', 10, () => (st.daily.n.routes || 0) > 0],
+    ['ideas', '🔁', 'Look for ride ideas', 10, () => (st.daily.n.ideas || 0) > 0],
+    ['explore', '🎯', 'Drop the explorer pin in 3 places', 15, () => (st.daily.n.explore || 0) >= 3],
+    ['nav', '🗣️', 'Follow spoken directions to a place', 30, () => (st.daily.n.arrived || 0) > 0],
+    ['mode', '🏁', 'Ride 10 minutes in Ride mode', 30, () => (st.daily.n.modeMin || 0) >= 10],
+    ['voice', '🎙️', 'Try a different directions voice', 10, () => (st.daily.n.voice || 0) > 0],
+  ];
+  function todays() {
+    // A simple seeded shuffle of the pool by date; always one riding challenge first.
+    let seed = [...st.daily.date].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+    const riding = CHALLENGES.filter(c => /^ride/.test(c[0])), rest = CHALLENGES.filter(c => !/^ride/.test(c[0]));
+    const pick = riding[Math.floor(rnd() * riding.length)];
+    const others = rest.map(c => [rnd(), c]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 2);
+    return [pick, ...others];
+  }
+  function checkChallenges() {
+    if (st.daily.date !== dayKey()) st.daily = { date: dayKey(), n: {}, done: {} };
+    for (const [id, icon, text, gain, test] of todays()) {
+      if (st.daily.done[id] || !test()) continue;
+      st.daily.done[id] = true;
+      st.n.cxp = (st.n.cxp || 0) + gain;
+      keep(true);
+      confetti();
+      celebrate(icon, `${text} (+${gain} XP)`, 'Challenge done');
+    }
+    checkLevel();
+    paintMe();
+  }
+
+  // A burst of confetti (skipped for people who prefer less motion).
+  function confetti() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    const colors = ['#4f6bff', '#16a34a', '#f97316', '#e11d48', '#eab308', '#a855f7', '#06b6d4'];
+    for (let i = 0; i < 70; i++) {
+      const c = document.createElement('i');
+      c.style.cssText = `left:${50 + (Math.random() - 0.5) * 30}%;background:${colors[i % colors.length]};` +
+        `--x:${(Math.random() - 0.5) * 120}vw;--y:${40 + Math.random() * 70}vh;--r:${Math.random() * 1080 - 540}deg;animation-delay:${Math.random() * 0.15}s`;
+      box.appendChild(c);
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 2600);
+  }
 
   // ---------- totals
   function totals() {
@@ -93,11 +171,12 @@
       keep(true);
       celebrate(icon, name);
     }
+    checkChallenges();
   }
-  function celebrate(icon, name) {
+  function celebrate(icon, name, label = 'New badge') {
     const el = document.createElement('div');
     el.className = 'badgepop';
-    el.innerHTML = `<span>${icon}</span><div><small>New badge</small><b>${esc(name)}</b></div>`;
+    el.innerHTML = `<span>${icon}</span><div><small>${esc(label)}</small><b>${esc(name)}</b></div>`;
     document.body.appendChild(el);
     navigator.vibrate?.([60, 40, 60]);
     setTimeout(() => el.classList.add('out'), 3600);
@@ -110,10 +189,14 @@
     if (!t?.r || t.line === lastTrip) return;
     lastTrip = t.line;
     bump('routes');
+    bumpDay('routes');
     checkBadges();
   });
+  for (const ev of ['explore', 'voice']) V.on(ev, () => { bumpDay(ev); checkChallenges(); });
+  V.on('modeMinute', () => { bumpDay('modeMin'); checkChallenges(); });
   V.on('arrived', t => {
     bump('arrived');
+    bumpDay('arrived');
     if (t?.dest?.via) bump('loops');
     checkBadges();
   });
@@ -135,6 +218,8 @@
       `<div><b>${t.streak}</b><small>day streak ${t.streak ? '🔥' : ''}</small></div>` +
       `<div><b>${one(t.best)}</b><small>best day (mi)</small></div>` +
       `</div>` +
+      `<p class="goalrow">Weekly goal: <input id="goalIn" type="number" min="1" max="500" value="${st.goal}" inputmode="numeric"> miles · Level ${levelFor(xp())} ${esc(title(levelFor(xp())))} · ${xp()} XP</p>` +
+      (V.play?.ridesHtml?.() || '') +
       `<p class="saved">Versus driving, you've saved about <b>$${t.money.toFixed(2)}</b> and <b>${one(t.co2)} lb of CO₂</b> over ${t.days} riding day${t.days === 1 ? '' : 's'}${t.hours >= 1 ? ` and ${one(t.hours)} hours in the saddle` : ''}.</p>` +
       `<h3>Badges <small>${got} of ${BADGES.length}</small></h3>` +
       `<ul class="badges">${BADGES.map(([id, icon, name, how]) => {
@@ -224,6 +309,7 @@
     if (ideasBusy) return;
     if (ideas && ideasFor && M.dist(ideasFor, o) < 300) { paintIdeas(); return; }
     ideasBusy = true; ideas = []; ideasFor = o;
+    bumpDay('ideas'); checkChallenges();
     paintIdeas();
     const p = V.prof(), base = Math.random() * 360;
     const reach = p.flatRoadM; // flat one-way range with today's battery and reserve
@@ -285,13 +371,43 @@
     const box = $('#funBox');
     if (!box || box.dataset.ready) return;
     box.dataset.ready = '1';
-    box.innerHTML = '<div id="todayCard" class="today" hidden></div>' +
-      '<div class="funrow"><button type="button" data-act="ideas">🔁 Ride ideas</button><button type="button" id="statsBtn" data-act="stats"></button></div>' +
-      '<div id="ideas"></div>';
+    box.innerHTML = '<div id="meRow" class="merow"></div><div id="todayCard" class="today" hidden></div>' +
+      '<div class="funrow"><button type="button" data-act="ridemode">🏁 Ride mode</button><button type="button" data-act="ideas">🔁 Ride ideas</button><button type="button" id="statsBtn" data-act="stats"></button></div>' +
+      '<div id="ideas"></div><details id="chalBox" class="chal"></details>';
     paintStatsLine();
+    paintMe();
   }
+  let chalOpen = true;
+  function paintMe() {
+    const row = $('#meRow'), cb = $('#chalBox');
+    if (!row || !cb) return;
+    const x = xp(), L = levelFor(x), lo = floorXp(L), hi = floorXp(L + 1);
+    const t = totals(), goal = st.goal, k = Math.min(1, t.week / goal), C = 2 * Math.PI * 22;
+    const prof = window.VY_PROFILE?.cur || {};
+    row.innerHTML =
+      `<button type="button" class="ring" data-act="me" aria-label="Weekly goal: ${one(t.week)} of ${goal} miles">` +
+      `<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" class="track"/><circle cx="26" cy="26" r="22" class="prog" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - k)}"/></svg>` +
+      `<span>${prof.emoji || '🛴'}</span></button>` +
+      `<div class="lvl"><b>${esc(prof.name ? prof.name + ' · ' : '')}Level ${L} ${esc(title(L))}</b>` +
+      `<div class="xpbar"><i style="width:${Math.round((x - lo) / (hi - lo) * 100)}%"></i></div>` +
+      `<small>${x - lo} / ${hi - lo} XP · this week ${one(t.week)} of ${goal} mi${k >= 1 ? ' ✅' : ''}</small></div>`;
+    const list = todays();
+    const done = list.filter(c => st.daily.done[c[0]]).length;
+    cb.open = chalOpen;
+    cb.innerHTML = `<summary>Today's challenges <small>${done} of ${list.length} done</small></summary><ul>` +
+      list.map(([id, icon, text, gain]) => `<li class="${st.daily.done[id] ? 'done' : ''}"><span>${st.daily.done[id] ? '✅' : icon}</span>${esc(text)}<small>+${gain} XP</small></li>`).join('') + '</ul>';
+  }
+  document.addEventListener('toggle', e => { if (e.target.id === 'chalBox') chalOpen = e.target.open; }, true);
   V.on('update', () => { paintBox(); loadToday(); paintToday(); });
+  // A new day brings new challenges, even if the app stays open.
+  setInterval(() => { if (st.daily.date !== dayKey()) { st.daily = { date: dayKey(), n: {}, done: {} }; keep(); paintMe(); } }, 60000);
 
+  document.addEventListener('change', e => {
+    if (e.target.id !== 'goalIn') return;
+    st.goal = Math.max(1, Math.min(500, Math.round(+e.target.value) || 10));
+    e.target.value = st.goal;
+    keep(true); paintMe();
+  });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -304,7 +420,7 @@
       if (!x || !o) return;
       V.planRoute({ lat: o.lat, lon: o.lon, name: `${V.mi(x.distM)} mi loop${x.name ? ' via ' + x.name : ''}`, place: 'Ride idea', via: [x.p1, x.p2] });
     } else if (a === 'stats-reset' && confirm('Reset all your riding stats and badges? This can’t be undone.')) {
-      st.days = {}; st.badges = {}; st.n = {};
+      st.days = {}; st.badges = {}; st.n = {}; st.level = 1; st.daily = { date: dayKey(), n: {}, done: {} };
       keep(true);
       openStats();
       paintStatsLine();
@@ -312,5 +428,7 @@
   });
 
   paintBox();
-  V.fun = { totals, openStats, findIdeas, sunTimes, rideScore, badges: () => ({ ...st.badges }), state: st };
+  checkChallenges();
+  V.fun = { totals, openStats, findIdeas, sunTimes, rideScore, badges: () => ({ ...st.badges }), state: st,
+    xp, level: () => levelFor(xp()), title, confetti, celebrate, bumpDay, checkChallenges, todays, paintMe };
 })();

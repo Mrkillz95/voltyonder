@@ -335,6 +335,7 @@
     renderVoicePrefs();
     renderDirs(); paintBar();
     if (play) { try { speechSynthesis.cancel(); } catch { /* none */ } speakNow(sample(L())); }
+    V.emit('voice');
   }
   document.addEventListener('change', e => {
     if (e.target.id === 'navLang') pickVoice(e.target.value, '', true);

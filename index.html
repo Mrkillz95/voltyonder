@@ -48,6 +48,7 @@
     <input id="q" type="search" placeholder="Where to?" autocomplete="off" enterkeyhint="search" aria-label="Search for a destination" aria-controls="results">
     <ul id="results" role="listbox" hidden></ul>
   </div>
+  <button id="meBtn" class="icon avatar" aria-label="Your rider profile">🛴</button>
   <button id="setBtn" class="icon" aria-label="Settings">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
   </button>
@@ -56,6 +57,7 @@
 <main id="mapWrap">
   <div id="map" aria-label="Map"></div>
   <div class="mapbtns">
+    <button type="button" id="exploreBtn" class="fab" aria-label="Explore: drag a pin to see if you can make it"><span aria-hidden="true">🎯</span></button>
     <button id="layerBtn" class="fab" aria-label="Change map style">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 5-9 5-9-5z"/><path d="m3 14 9 5 9-5"/></svg>
     </button>
@@ -264,6 +266,18 @@
   <button type="button" id="endDiscard" class="link danger">Discard this ride</button>
 </dialog>
 
+<dialog id="meDlg" aria-labelledby="meTitle">
+  <div class="dhead"><h2 id="meTitle">Your profile</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div id="meBody"></div>
+</dialog>
+
+<dialog id="cardDlg" aria-labelledby="cardTitle">
+  <div class="dhead"><h2 id="cardTitle">Your ride card</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div id="cardBody" class="cardbody"></div>
+</dialog>
+
 <dialog id="statsDlg" aria-labelledby="statsTitle">
   <div class="dhead"><h2 id="statsTitle">Your riding</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
@@ -290,8 +304,10 @@
 
 <div id="alertBar" role="alert" hidden></div>
 <div id="navBar" role="status" aria-live="polite" hidden></div>
+<div id="rideMode" class="ridemode" role="dialog" aria-label="Ride mode" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="js/profile.js"></script>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/vehicles.js"></script>
 <script src="js/model.js"></script>
@@ -300,5 +316,6 @@
 <script src="js/navlang.js"></script>
 <script src="js/nav.js"></script>
 <script src="js/fun.js"></script>
+<script src="js/play.js"></script>
 </body>
 </html>

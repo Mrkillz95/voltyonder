@@ -97,7 +97,8 @@
   });
 
   // ---------- ride tracking, My Real Range, battery health
-  const RIDES = 'voltyonder.rides.v1', ACTIVE = 'voltyonder.ride.active.v1';
+  const PK = (window.VY_PROFILE?.key || (k => k));
+  const RIDES = PK('voltyonder.rides.v1'), ACTIVE = PK('voltyonder.ride.active.v1');
   let rides = read(RIDES, []);
   let ride = read(ACTIVE, null); // a ride in progress survives a reload
   let wake = null, tick = 0, lastPersist = 0;
