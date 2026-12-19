@@ -108,3 +108,19 @@ CREATE TABLE IF NOT EXISTS board (
 CREATE INDEX IF NOT EXISTS board_miles ON board (week, miles DESC);
 CREATE INDEX IF NOT EXISTS board_game ON board (week, game DESC);
 CREATE INDEX IF NOT EXISTS board_rid ON board (rid);
+
+-- Range Run's Daily Run: the same road for everyone each day (UTC). Only riders on the leaderboard post.
+CREATE TABLE IF NOT EXISTS daily (
+  author TEXT NOT NULL,
+  day TEXT NOT NULL,
+  rid TEXT NOT NULL,
+  name TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '',
+  score REAL NOT NULL DEFAULT 0,
+  ride TEXT NOT NULL DEFAULT '',
+  updated INTEGER NOT NULL,
+  ip TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (author, day)
+);
+CREATE INDEX IF NOT EXISTS daily_top ON daily (day, score DESC);

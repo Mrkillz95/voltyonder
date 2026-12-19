@@ -120,6 +120,25 @@ async function boardOut(env, me) {
   return out;
 }
 
+// ----- Range Run's Daily Run scores
+const dayKey = t => new Date(t).toISOString().slice(0, 10);
+const RIDE_IDS = ['kick', 'skate', 'ebike', 'moped', 'hover', 'rocket', 'golden'];
+async function dailyOut(env, me) {
+  const day = dayKey(now());
+  const hiddenNames = 'COALESCE((SELECT MAX(b.hidden) FROM board b WHERE b.author = d.author), 0)';
+  const [top, n] = await env.DB.batch([
+    env.DB.prepare(`SELECT d.*, ${hiddenNames} AS hid FROM daily d WHERE day = ? ORDER BY score DESC, updated LIMIT 20`).bind(day),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM daily WHERE day = ?').bind(day),
+  ]);
+  const out = { day, players: n.results[0].n || 0, ends: Date.parse(day) + DAY, top: top.results.map(r => ({ id: r.rid, name: r.hid ? 'Rider' : r.name, emoji: r.hid ? '🛴' : r.emoji,
+    color: r.hid ? '' : r.color, score: Math.round(r.score * 100) / 100, ride: r.ride, mine: !!me && r.author === me })), you: null };
+  if (me) {
+    const mine = await env.DB.prepare('SELECT score FROM daily WHERE author = ? AND day = ?').bind(me, day).first();
+    if (mine) out.you = { score: mine.score, rank: (await env.DB.prepare('SELECT COUNT(*) AS n FROM daily WHERE day = ? AND score > ?').bind(day, mine.score).first()).n + 1 };
+  }
+  return out;
+}
+
 // ----- VoltYonder Plus license keys (Lemon Squeezy's public license check; no secret key needed)
 async function licenseValid(env, key) {
   key = String(key || '').trim();
@@ -212,10 +231,33 @@ async function api(req, env, url) {
       .bind(author, week, rid, name, emoji, color, miles, streak, game, b.plus ? 1 : 0, t, author, iph).run();
     return json(await boardOut(env, author));
   }
+  if (path === '/api/daily' && method === 'GET') {
+    const me = /^[a-f0-9]{64}$/.test(url.searchParams.get('me') || '') ? url.searchParams.get('me') : '';
+    return json(await dailyOut(env, me), 200, { 'cache-control': 'no-store' });
+  }
+  if (path === '/api/daily' && method === 'POST') {
+    const b = await body(req), author = await whoami(b);
+    if (!author) return bad('Missing device key');
+    if (b.age13 !== true) return bad('You need to be 13 or older to post scores.');
+    const t = now(), day = dayKey(t), iph = await ipHash(req, env);
+    const old = await env.DB.prepare('SELECT score, updated FROM daily WHERE author = ? AND day = ?').bind(author, day).first();
+    if (old && t - old.updated < 5000) return json(await dailyOut(env, author));
+    if (!old) {
+      const fromIp = await env.DB.prepare('SELECT COUNT(*) AS n FROM daily WHERE ip = ? AND day = ?').bind(iph, day).first();
+      if (fromIp.n >= 30) return bad('Too many players from this connection today.', 429);
+    }
+    const score = Math.max(old ? old.score : 0, Math.min(200, Number.isFinite(+b.score) ? +b.score : 0));
+    const name = clean(b.name, 24) || 'Rider', emoji = clean(b.emoji, 8) || '🛴', color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '';
+    const rid = (await sha('vy-board:' + author)).slice(0, 16), ride = RIDE_IDS.includes(b.ride) ? b.ride : '';
+    await env.DB.prepare(`INSERT INTO daily (author, day, rid, name, emoji, color, score, ride, updated, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (author, day) DO UPDATE SET name = excluded.name, emoji = excluded.emoji, color = excluded.color, score = excluded.score, ride = excluded.ride, updated = excluded.updated`)
+      .bind(author, day, rid, name, emoji, color, score, ride, t, iph).run();
+    return json(await dailyOut(env, author));
+  }
   if (path === '/api/board' && method === 'DELETE') {
     const author = await whoami(await body(req));
     if (!author) return bad('Missing device key');
-    await env.DB.prepare('DELETE FROM board WHERE author = ?').bind(author).run();
+    await env.DB.batch([env.DB.prepare('DELETE FROM board WHERE author = ?').bind(author), env.DB.prepare('DELETE FROM daily WHERE author = ?').bind(author)]);
     return json({ ok: true });
   }
 

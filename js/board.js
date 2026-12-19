@@ -94,33 +94,51 @@
     if (e.target.closest('[data-close]') || (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom))) dlg.close();
   });
   const medal = i => ['🥇', '🥈', '🥉'][i] || `<b>${i + 1}</b>`;
-  function rowHtml(r, i, val) {
+  function rowHtml(r, i, val, sub) {
     const color = /^#[0-9a-f]{6}$/i.test(r.color || '') ? r.color : 'var(--accent)';
     return `<li class="${r.mine ? 'mine' : ''}" data-rid="${esc(r.id)}"><span class="rank">${medal(i)}</span>` +
       `<span class="cav" style="border-color:${color}">${esc(r.emoji)}</span>` +
       `<span class="who"><b>${esc(r.name)}${r.mine ? ' <small>(you)</small>' : ''}${r.plus ? ' <i class="plusmini" title="Plus">⚡</i>' : ''}</b>` +
-      `<small>${r.streak ? `🔥 ${r.streak}-day streak` : 'Riding this week'}</small></span>` +
+      `<small>${sub ? sub(r) : r.streak ? `🔥 ${r.streak}-day streak` : 'Riding this week'}</small></span>` +
       `<span class="val">${val(r)}</span>` +
       (r.mine ? '' : '<button type="button" class="more" data-act="board-report" aria-label="Report this name">⋯</button>') + '</li>';
+  }
+  const RIDE_ICON = { kick: '🛴 Kick scooter', skate: '🛹 E-skateboard', ebike: '🚲 E-bike', moped: '🛵 Moped', hover: '🛸 Hoverboard', rocket: '🚀 Rocket scooter', golden: '⚡ Golden Volt' };
+  let dailyData = null;
+  async function loadDaily() {
+    try { dailyData = await C.call('GET', `/api/daily?me=${await meReady()}`); } catch { dailyData = null; }
+    if (dlg.open) paintDlg();
   }
   function paintDlg() {
     const body = $('#boardBody');
     if (!data) { body.innerHTML = '<p class="hint center">Couldn’t reach the leaderboard. Check your connection and try again.</p>'; return; }
     const [e, name, tip] = eventFor(data.week), reached = data.total >= data.goal;
-    const list = tab === 'game' ? data.game : data.top;
-    const val = tab === 'game' ? r => `${one(r.game)} mi` : r => `${one(r.miles)} mi`;
-    const youIn = list.some(r => r.mine);
-    const youRank = tab === 'game' ? data.you?.gameRank : data.you?.rank;
+    const tabs = `<div class="seg btabs" role="group" aria-label="Leaderboard"><button type="button" data-act="board-tab" data-tab="miles" aria-pressed="${tab === 'miles'}">🛴 Miles</button>` +
+      `<button type="button" data-act="board-tab" data-tab="game" aria-pressed="${tab === 'game'}">🎮 Range Run</button><button type="button" data-act="board-tab" data-tab="daily" aria-pressed="${tab === 'daily'}">📅 Daily</button></div>`;
+    let main;
+    if (tab === 'daily') {
+      const d = dailyData;
+      main = '<p class="hint center">Today’s Daily Run is the same road for everyone. Best run counts; it starts fresh at midnight UTC' + (d ? ` (in ${left(d.ends)})` : '') + '.</p>' +
+        (!d ? '<p class="hint center">Loading…</p>' : d.top.length
+          ? `<ol class="board">${d.top.map((r, i) => rowHtml(r, i, x => `${one(x.score)} mi`, x => RIDE_ICON[x.ride] || 'Range Run')).join('')}</ol>` +
+            (d.you && !d.top.some(r => r.mine) ? `<p class="you center">You’re <b>#${d.you.rank}</b> of ${d.players} with <b>${one(d.you.score)} mi</b></p>` : '')
+          : '<p class="hint center">Nobody has played today’s Daily Run yet. Take the top spot!</p>') +
+        '<button type="button" class="primary big" data-act="game">🎮 Play Range Run</button>';
+    } else {
+      const list = tab === 'game' ? data.game : data.top;
+      const val = tab === 'game' ? r => `${one(r.game)} mi` : r => `${one(r.miles)} mi`;
+      const youIn = list.some(r => r.mine), youRank = tab === 'game' ? data.you?.gameRank : data.you?.rank;
+      main = (list.length ? `<ol class="board">${list.map((r, i) => rowHtml(r, i, val)).join('')}</ol>`
+        : `<p class="hint center">${tab === 'game' ? 'No Range Run scores yet this week. Set the first one!' : 'No miles yet this week. Go for a ride and take the top spot!'}</p>`) +
+        (my.joined && !youIn && youRank ? `<p class="you center">You’re <b>#${youRank}</b> with <b>${val(data.you)}</b></p>` : '') +
+        (tab === 'game' ? '<button type="button" class="primary big" data-act="game">🎮 Play Range Run</button>' : '');
+    }
     body.innerHTML =
       `<div class="event"><span class="eemoji">${e}</span><div><b>${esc(name)} week</b><small>${esc(tip)} Ride ${data.goal.toLocaleString()} miles together. ` +
       `When the goal is reached, everyone who rode a mile or more gets the 🤝 Team player badge.</small></div></div>` +
       goalBar(data) +
       `<p class="hint center">${data.riders} rider${data.riders === 1 ? '' : 's'} on the board · ${reached ? 'goal reached 🎉' : `${one(Math.max(0, data.goal - data.total))} mi to go`} · ends in ${left(data.ends)}</p>` +
-      `<div class="seg btabs" role="group" aria-label="Leaderboard"><button type="button" data-act="board-tab" data-tab="miles" aria-pressed="${tab === 'miles'}">🛴 Miles</button><button type="button" data-act="board-tab" data-tab="game" aria-pressed="${tab === 'game'}">🎮 Range Run</button></div>` +
-      (list.length ? `<ol class="board">${list.map((r, i) => rowHtml(r, i, val)).join('')}</ol>`
-        : `<p class="hint center">${tab === 'game' ? 'No Range Run scores yet this week. Set the first one!' : 'No miles yet this week. Go for a ride and take the top spot!'}</p>`) +
-      (my.joined && !youIn && youRank ? `<p class="you center">You’re <b>#${youRank}</b> with <b>${val(data.you)}</b></p>` : '') +
-      (tab === 'game' ? '<button type="button" class="primary big" data-act="game">🎮 Play Range Run</button>' : '') +
+      tabs + main +
       (my.joined
         ? '<p class="hint center">Your miles update while VoltYonder is open. <button type="button" class="link" data-act="board-leave">Leave the leaderboard</button></p>'
         : joinHtml());
@@ -136,6 +154,7 @@
   function paintAll() { paintCard(); if (dlg.open) paintDlg(); checkTeam(); }
   function openBoard(t) {
     if (t) tab = t;
+    if (tab === 'daily') loadDaily();
     $('#boardBody').innerHTML = '<p class="hint center">Loading…</p>';
     if (!dlg.open) dlg.showModal();
     (my.joined ? sync(true) : Promise.resolve()).then(load);
@@ -156,7 +175,7 @@
     if (!b) return;
     const a = b.dataset.act;
     if (a === 'board') openBoard();
-    else if (a === 'board-tab') { tab = b.dataset.tab; paintDlg(); }
+    else if (a === 'board-tab') { tab = b.dataset.tab; if (tab === 'daily') loadDaily(); paintDlg(); }
     else if (a === 'board-join-open') { tab = 'miles'; openBoard(); setTimeout(() => $('#boardName')?.focus(), 400); }
     else if (a === 'board-join') {
       const name = $('#boardName').value.trim();

@@ -10,6 +10,7 @@ without prior written permission from the copyright holder.
 
 Third-party components keep their own licences and are not covered by this notice:
   - Leaflet (vendor/leaflet): BSD 2-Clause licence, (c) Volodymyr Agafonkin, CloudMade
+  - three.js (vendor/three, bundled into js/game3d.js): MIT licence, (c) 2010-2026 three.js authors
   - Map data (c) OpenStreetMap contributors, ODbL; map tiles from OpenStreetMap and
     OpenTopoMap (CC-BY-SA); routes by BRouter; heights from AWS Terrain Tiles (USGS 3DEP,
     SRTM, GMTED2010, Copernicus EU-DEM, ETOPO1 and others); weather from MET Norway
