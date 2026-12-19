@@ -112,6 +112,7 @@
         if (ref !== tripRef) return;
         s.name = nameCache.get(key) || '';
         renderDirs();
+        if (nav) paintBar(); // show the street name now, not only at the next GPS fix
       }
     })();
     return names;

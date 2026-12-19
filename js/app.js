@@ -53,6 +53,9 @@
   const hm = min => min < 60 ? `${Math.max(1, Math.round(min))} min` : `${Math.floor(min / 60)} h ${Math.round(min % 60)} min`;
   const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
   const dirName = b => DIRS[Math.round((((b % 360) + 360) % 360) / 45) % 8];
+  const DIRS16 = ['north', 'north-north-east', 'north-east', 'east-north-east', 'east', 'east-south-east', 'south-east', 'south-south-east',
+    'south', 'south-south-west', 'south-west', 'west-south-west', 'west', 'west-north-west', 'north-west', 'north-north-west'];
+  const dirName16 = b => DIRS16[Math.round((((b % 360) + 360) % 360) / 22.5) % 16];
   const LL = p => [p.lat, p.lon];
   const vname = v => (['Generic', 'Rental', ''].includes(v.brand) ? '' : v.brand + ' ') + v.model;
   const wide = matchMedia('(min-width: 900px)');
@@ -608,9 +611,13 @@
       const best = res.best.one * M.DETOUR, worst = res.worst.one * M.DETOUR;
       let sub = '';
       if (!res.flat && best > 0) {
-        sub = (best - worst) / best > 0.12
-          ? `Up to ${mi(best)} mi heading ${dirName(res.best.bearing)}, but only ${mi(worst)} mi heading ${dirName(res.worst.bearing)}.`
-          : 'About the same in every direction.';
+        // Name the two directions finely enough to tell them apart (south-south-west and south-south-east,
+        // not "south" twice).
+        let bn = dirName(res.best.bearing), wn = dirName(res.worst.bearing);
+        if (bn === wn) { bn = dirName16(res.best.bearing); wn = dirName16(res.worst.bearing); }
+        sub = (best - worst) / best <= 0.12 ? 'About the same in every direction.'
+          : bn === wn ? `Up to ${mi(best)} mi in some directions, but only ${mi(worst)} mi in others.`
+          : `Up to ${mi(best)} mi heading ${bn}, but only ${mi(worst)} mi heading ${wn}.`;
       }
       $('#rangeSub').textContent = sub;
       $('#key').hidden = false;
@@ -949,7 +956,10 @@
   function fitTrip() {
     if (!trip?.line) return;
     const b = L.latLngBounds(trip.line.map(LL)).extend(LL(trip.o));
-    map.fitBounds(b, { paddingTopLeft: [30, wide.matches ? 30 : 90], paddingBottomRight: [70, sheetH() + 30], maxZoom: 16 });
+    // On small phones the panel can cover nearly all of the map; keep at least 140 px to fit the route
+    // into, or Leaflet zooms right in to street level.
+    const top = wide.matches ? 30 : 90, bottom = Math.max(30, Math.min(sheetH() + 30, map.getSize().y - top - 140));
+    map.fitBounds(b, { paddingTopLeft: [30, top], paddingBottomRight: [70, bottom], maxZoom: 16 });
   }
 
   function drawTrip() {
