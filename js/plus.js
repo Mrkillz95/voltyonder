@@ -127,10 +127,12 @@
   function startTick() { clearInterval(tick); tick = setInterval(() => ride && renderBox(), 5000); }
 
   V.on('fix', g => {
-    if (!ride || g.acc > 60) return;
+    if (!ride || g.acc > 50) return;
     const last = ride.track[ride.track.length - 1];
     const d = M.dist({ lat: last[0], lon: last[1] }, g);
-    if (d < 12) return;
+    // Count a step only once it's bigger than the GPS wobble, so standing still adds nothing.
+    if (d < Math.max(10, g.acc * 0.8)) return;
+    if (g.speed != null && g.speed < 0.6 && d < 30) return;
     if (d > 1500 && Date.now() - last[2] < 15000) return; // a GPS jump, not real movement
     ride.track.push([+g.lat.toFixed(6), +g.lon.toFixed(6), Date.now()]);
     ride.distM += d;

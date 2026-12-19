@@ -191,14 +191,106 @@
     }
     if (watchId !== null) return;
     if (!origin()) status('Finding you…', 'busy');
-    watchId = navigator.geolocation.watchPosition(onFix, onGpsError, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+    // Fresh satellite fixes only (no cached ones), as precise as the phone can give.
+    watchId = navigator.geolocation.watchPosition(onFix, onGpsError, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  }
+
+  // Phones mix quick rough fixes (from Wi-Fi and cell towers) with sharper satellite ones, and even
+  // good fixes wobble by a few metres. A Kalman filter tracks where you are and how fast you're going
+  // (east and north separately), predicts each next spot, then blends in the new fix by how much it can
+  // be trusted. Rough guesses after a sharp fix are skipped and impossible jumps thrown out.
+  const ACCEL = 2.5; // m/s², how quickly a rider can speed up, slow down or turn
+  const gf = { ref: null, e: null, n: null, t: 0, rejects: 0, rough: 0, warned: false, hist: [] };
+  const axis = (x, r) => ({ x, v: 0, p00: r, p01: 0, p11: 25 });
+  function kfPredict(s, dt) {
+    const q = ACCEL * ACCEL, dt2 = dt * dt;
+    s.x += s.v * dt;
+    s.p00 += dt * (2 * s.p01 + dt * s.p11) + q * dt2 * dt2 / 4;
+    s.p01 += dt * s.p11 + q * dt2 * dt / 2;
+    s.p11 += q * dt2;
+  }
+  function kfPos(s, z, r) {
+    const k0 = s.p00 / (s.p00 + r), k1 = s.p01 / (s.p00 + r), y = z - s.x;
+    s.x += k0 * y; s.v += k1 * y;
+    s.p11 -= k1 * s.p01; s.p00 *= 1 - k0; s.p01 *= 1 - k0;
+  }
+  function kfVel(s, z, r) {
+    const k0 = s.p01 / (s.p11 + r), k1 = s.p11 / (s.p11 + r), y = z - s.v;
+    s.x += k0 * y; s.v += k1 * y;
+    s.p00 -= k0 * s.p01; s.p01 *= 1 - k1; s.p11 *= 1 - k1;
+  }
+  const toEN = (lat, lon) => [(lon - gf.ref.lon) * 111320 * Math.cos(gf.ref.lat * Math.PI / 180), (lat - gf.ref.lat) * 111320];
+  const fromEN = (e, n) => ({ lat: gf.ref.lat + n / 111320, lon: gf.ref.lon + e / (111320 * Math.cos(gf.ref.lat * Math.PI / 180)) });
+  function filterFix(c, t) {
+    const acc = Math.max(c.accuracy || 50, 3), r = acc * acc;
+    const reset = () => {
+      gf.ref = { lat: c.latitude, lon: c.longitude };
+      Object.assign(gf, { e: axis(0, r), n: axis(0, r), t, rejects: 0 });
+      return true;
+    };
+    gf.hist.push({ lat: c.latitude, lon: c.longitude, t });
+    gf.hist = gf.hist.filter(h => t - h.t <= 20000);
+    if (!gf.e) return reset();
+    const dt = clamp((t - gf.t) / 1000, 0.05, 120);
+    const [ze, zn] = toEN(c.latitude, c.longitude);
+    const pe = { ...gf.e }, pn = { ...gf.n };
+    kfPredict(pe, dt); kfPredict(pn, dt);
+    const sd = Math.sqrt((pe.p00 + pn.p00) / 2);
+    // A much rougher fix soon after a sharp one is a Wi-Fi or cell-tower guess.
+    if (acc > Math.max(60, sd * 4) && dt < 30) return false;
+    // Further from where we expected than the error could explain: a glitch.
+    // Three in a row means our position was wrong, so start again from the new fixes.
+    if (Math.hypot(ze - pe.x, zn - pn.x) > 3 * Math.hypot(acc, sd) + 30) {
+      if (++gf.rejects < 3) return false;
+      return reset();
+    }
+    gf.rejects = 0;
+    kfPos(pe, ze, r); kfPos(pn, zn, r);
+    // The phone's own speed and direction (from the satellites' Doppler shift) are very good.
+    if (Number.isFinite(c.speed) && c.speed >= 0) {
+      if (c.speed < 0.3) { kfVel(pe, 0, 0.25); kfVel(pn, 0, 0.25); }
+      else if (Number.isFinite(c.heading)) {
+        const h = c.heading * Math.PI / 180;
+        kfVel(pe, c.speed * Math.sin(h), 1); kfVel(pn, c.speed * Math.cos(h), 1);
+      }
+    } else if (standingStill(t)) {
+      kfVel(pe, 0, 0.25); kfVel(pn, 0, 0.25);
+    }
+    Object.assign(gf, { e: pe, n: pn, t });
+    // Keep the local grid centred near us.
+    if (Math.hypot(pe.x, pn.x) > 20000) {
+      const here = fromEN(pe.x, pn.x);
+      gf.ref = here; pe.x = 0; pn.x = 0;
+    }
+    return true;
+  }
+  const filtered = () => fromEN(gf.e.x, gf.n.x);
+  // For phones that don't report speed: if the average of the last 10 seconds of fixes is where the
+  // 10 seconds before averaged, we're standing still (so the wobble isn't mistaken for riding).
+  function standingStill(t) {
+    const a = gf.hist.filter(h => t - h.t <= 10000), b = gf.hist.filter(h => t - h.t > 10000);
+    if (a.length < 4 || b.length < 4) return false;
+    const mid = arr => {
+      const en = arr.map(h => toEN(h.lat, h.lon));
+      return [en.reduce((s, x) => s + x[0], 0) / en.length, en.reduce((s, x) => s + x[1], 0) / en.length, arr.reduce((s, h) => s + h.t, 0) / arr.length];
+    };
+    const [ae, an, at] = mid(a), [be, bn, bt] = mid(b);
+    return Math.hypot(ae - be, an - bn) / Math.max(1, (at - bt) / 1000) < 1.2;
   }
 
   function onFix(pos) {
-    const c = pos.coords;
-    gps = { lat: c.latitude, lon: c.longitude, acc: c.accuracy };
+    const c = pos.coords, t = pos.timestamp || Date.now();
+    if (!filterFix(c, t)) return;
+    const f = filtered();
+    gps = { lat: f.lat, lon: f.lon, acc: c.accuracy, speed: Number.isFinite(c.speed) ? c.speed : Math.hypot(gf.e.v, gf.n.v), t };
     meMark.setLatLng(LL(gps)).addTo(map);
     accCircle.setLatLng(LL(gps)).setRadius(Math.min(c.accuracy, 5000)).addTo(map);
+    // Phones set to share only an approximate location give fixes a mile or more out.
+    gf.rough = c.accuracy >= 1000 ? gf.rough + 1 : 0;
+    if (gf.rough >= 3 && !gf.warned && !manual) {
+      gf.warned = true;
+      toast('Your phone is sharing only a rough location. Turn on Precise Location for this site for an exact range.');
+    }
     if (firstFix) {
       firstFix = false;
       if (!manual) map.setView(LL(gps), 13);
@@ -375,6 +467,8 @@
     const o = origin();
     if (!o) return;
     if (!ring) return refreshRing();
+    // The range was worked out from a rough first fix and a much sharper one has come in: redo it there.
+    if (ring.acc > 150 && gps && gps.acc < ring.acc / 3 && M.dist(ring.o, o) > 100) return refreshRing(true);
     // While riding, redraw the ring every ~2 km (and at most every 2 minutes).
     if (M.dist(ring.o, o) > Math.max(2000, ring.D * 0.1) && Date.now() - lastFetch > 120000) refreshRing(true);
   }
@@ -386,7 +480,7 @@
     const D = rayLength();
     if (!force && ring && M.dist(ring.o, o) < 400 && ring.D >= D * 0.98) return update();
     if (ringLoading && M.dist(ringLoading, o) < 400) return;
-    const tok = ++ringTok;
+    const tok = ++ringTok, oAcc = manual ? 0 : gps?.acc ?? 0; // how sure we were of the start
     ringLoading = o;
     lastFetch = Date.now();
     status('Reading the hills around you…', 'busy');
@@ -400,11 +494,11 @@
       for (let b = 0; b < RAYS; b++) {
         rays.push({ bearing: b * 360 / RAYS, step: D / STEPS, elev: [el[0], ...el.slice(1 + b * STEPS, 1 + (b + 1) * STEPS)] });
       }
-      ring = { o, D, rays };
+      ring = { o, D, rays, acc: oAcc };
       status();
     } catch {
       if (tok !== ringTok) return;
-      ring = { o, D, rays: null };
+      ring = { o, D, rays: null, acc: oAcc };
       status('Couldn’t load hill data, so this shows flat-ground range.', 'warn');
     } finally {
       if (tok === ringTok) ringLoading = null;
@@ -539,7 +633,9 @@
     if (p.health < 1) c.push(`<span class="chip">Battery wear <b>−${Math.round((1 - p.health) * 100)}%</b></span>`);
     if (S.reserve) c.push(`<span class="chip"><b>${S.reserve}%</b> kept in reserve</span>`);
     c.push(`<span class="chip"><b>${Math.round(p.whPerMi)} Wh</b> per mile on the flat</span>`);
-    if (gps && !manual) c.push(`<span class="chip">GPS within <b>${gps.acc < 1600 ? Math.round(gps.acc / FT).toLocaleString() + ' ft' : mi(gps.acc) + ' mi'}</b></span>`);
+    if (gps && !manual) c.push(gps.acc >= 1000
+      ? `<span class="chip warn">Rough location only (within <b>${mi(gps.acc)} mi</b>): turn on Precise Location for this site</span>`
+      : `<span class="chip">GPS within <b>${Math.round(gps.acc / FT).toLocaleString()} ft</b></span>`);
     $('#conds').innerHTML = c.join('');
   }
 
@@ -1204,6 +1300,7 @@
   // ---------- what js/plus.js builds on
   window.VY = {
     S, save, M, CFG, L, map, $, esc, mi, ft, pct, hm, clamp, LL, FT, MI, ICON, wide, iconFor, avatar,
+    ringOrigin: () => ring && { ...ring.o, acc: ring.acc },
     vehicle, vname, calKey, plusOn, prof, origin, on, emit, getJSON, elevations, forecastAt, wxAt, smooth, resample,
     update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH,
     gps: () => gps, manualStart: () => manual, trip: () => trip, liveWx: () => wx,
