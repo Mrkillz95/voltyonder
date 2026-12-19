@@ -39,7 +39,7 @@ Plus features live in `js/plus.js` and run entirely on the rider's device (saved
 
 1. Create a Stripe or Lemon Squeezy account (you must be 18+) and a $4.99/month and $34.99/year product.
 2. Put its checkout link in `CFG.plus.checkoutUrl` and set `mode: 'paid'`.
-3. Add a license check so only paying riders unlock Plus: Lemon Squeezy's license-key API can be called straight from the page, or Stripe needs a small server (for example a Cloudflare Worker) that confirms the subscription. Without this step anyone could still unlock Plus.
+3. The license check is built: in paid mode the Plus screen asks for the license key from the Lemon Squeezy receipt, the community server checks it with Lemon Squeezy (`/api/license`, re-checked every few days), and beta users without a key lose Plus. Also set `PLUS_REQUIRED = "true"` (and optionally `LS_STORE_ID`) in `community/wrangler.toml` `[vars]` and redeploy, so posting, liking and commenting are refused without a valid key. (Lemon Squeezy: turn on license keys for the product.)
 4. Every service in Data sources already allows paid apps, so nothing needs swapping first.
 
 ## How the range is worked out

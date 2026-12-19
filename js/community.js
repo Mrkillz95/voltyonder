@@ -25,7 +25,7 @@
     .then(d => { me = [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); });
 
   async function call(method, path, payload) {
-    const r = await fetch(API + path, { method, headers: { 'content-type': 'application/json' }, body: payload ? JSON.stringify({ secret, ...payload }) : undefined });
+    const r = await fetch(API + path, { method, headers: { 'content-type': 'application/json' }, body: payload ? JSON.stringify({ secret, license: V.S.plus?.key || '', ...payload }) : undefined });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || `HTTP ${r.status}`), { status: r.status });
     return data;
@@ -110,7 +110,7 @@
       '<div class="ppreview"><img id="postImg" alt=""></div>' +
       '<label>Caption<textarea id="postCap" maxlength="280" rows="2" placeholder="Where did you ride? How was it?"></textarea></label>' +
       `<label class="check"><input id="postAge" type="checkbox"${localStorage.getItem(AGE) ? ' checked' : ''}> I'm 13 or older, and my post follows the rules</label>` +
-      '<p class="hint">Rules: be kind; no nudity, violence, hate, ads or anyone’s personal details. Anyone can report a post, and 3 reports hide it. Ride cards leave out the start and end of your route, and photo locations are removed.</p>' +
+      '<p class="hint">Rules: be kind; no nudity, violence, hate, ads or anyone’s personal details (<a href="rules.html" target="_blank">Community Guidelines</a>). Anyone can report a post, and 3 reports hide it. Ride cards leave out the start and end of your route, and photo locations are removed.</p>' +
       '<div id="tsBox"></div>' +
       '<button type="button" class="primary big" data-act="p-send">Share with everyone</button>';
     postDlg.showModal();
@@ -307,5 +307,54 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hello(); });
   $('#liveCount')?.addEventListener('click', () => V.toast(`${last?.riders?.toLocaleString() || 'All'} riders have opened VoltYonder, and ${last?.online || 'some'} ${last?.online === 1 ? 'is' : 'are'} on it right now. Each phone counts once.`));
 
-  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true), counts: () => last };
+  // ---------- feedback and bug reports
+  const fbDlg = $('#fbDlg');
+  if (fbDlg) closeOnBackdrop(fbDlg);
+  let fbKind = 'bug';
+  function techDetails() {
+    const v = V.vehicle(), s = V.S;
+    return [
+      `App: ${V.version || '?'} · ${location.host}`,
+      `Browser: ${navigator.userAgent}`,
+      `Screen: ${innerWidth}×${innerHeight} @${devicePixelRatio}x · ${matchMedia('(display-mode: standalone)').matches ? 'installed app' : 'browser tab'}`,
+      `Vehicle: ${v ? V.vname(v) + ' (' + (v.id || 'custom') + ')' : 'none'} · battery ${s.battery}% · reserve ${s.reserve}% · mode ${JSON.stringify(s.mode)}`,
+      `Plus: ${V.plusOn() ? 'on' : 'off'} · map ${s.map} · units ${s.voice?.units || 'auto'} · voice ${s.voice?.lang || '-'}`,
+      `GPS: ${V.gps() ? 'accuracy ' + Math.round(V.gps().acc) + ' m' : 'none'}${V.manualStart() ? ' (start set by tapping the map)' : ''}`,
+      `Recent errors: ${(window.VY_ERRORS || []).join(' | ') || 'none'}`,
+    ].join('\n');
+  }
+  function openFeedback(kind) {
+    fbKind = kind || 'bug';
+    document.querySelectorAll('[data-fbkind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fbkind === fbKind)));
+    $('#settings')?.open && $('#settings').close();
+    if (!fbDlg.open) fbDlg.showModal();
+    $('#fbText').focus();
+  }
+  async function sendFeedback(btn) {
+    const text = $('#fbText').value.trim();
+    if (!text) { V.toast('Write a few words first.'); return; }
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await fetch(API + '/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: fbKind, text, contact: $('#fbContact').value.trim(), tech: $('#fbTech').checked ? techDetails() : '' }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Couldn’t send that.');
+      $('#fbText').value = '';
+      fbDlg.close();
+      V.toast('Thanks! Your message was sent. 🙏');
+    } catch (e) { V.toast(e.message || 'Couldn’t send that. Check your connection.'); }
+    btn.disabled = false; btn.textContent = 'Send';
+  }
+  document.addEventListener('click', e => {
+    const k = e.target.closest('[data-fbkind]');
+    if (k) { fbKind = k.dataset.fbkind; document.querySelectorAll('[data-fbkind]').forEach(b => b.setAttribute('aria-pressed', String(b === k))); return; }
+    const a = e.target.closest('[data-act]')?.dataset.act;
+    if (a === 'feedback') openFeedback(e.target.closest('[data-act]').dataset.kind);
+    else if (a === 'fb-send') sendFeedback(e.target.closest('[data-act]'));
+  });
+  // voltyonder.com/#feedback (linked from the policy pages) opens it straight away.
+  if (location.hash === '#feedback') setTimeout(() => openFeedback('other'), 600);
+  addEventListener('hashchange', () => { if (location.hash === '#feedback') openFeedback('other'); });
+
+  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true), counts: () => last, feedback: openFeedback };
 })();

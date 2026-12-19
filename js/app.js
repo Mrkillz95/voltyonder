@@ -1416,6 +1416,7 @@
 
   // ---------- what js/plus.js builds on
   window.VY = {
+    version: 'build 2026-12-19',
     S, save, M, CFG, L, map, $, esc, mi, ft, pct, hm, clamp, LL, FT, MI, ICON, wide, iconFor, avatar,
     ringOrigin: () => ring && { ...ring.o, acc: ring.acc },
     // How far you can get in a direction (metres in a straight line): one way, and out and back.

@@ -6,6 +6,21 @@
 <title>VoltYonder</title>
 <meta name="description" content="How far your e-bike or e-scooter battery will take you, with hills, wind and cold counted in.">
 <meta name="theme-color" content="#1f4dff">
+<link rel="canonical" href="https://voltyonder.com/">
+<!-- Link previews (iMessage, WhatsApp, Discord, X, Facebook and others) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="VoltYonder">
+<meta property="og:url" content="https://voltyonder.com/">
+<meta property="og:title" content="VoltYonder: how far will your battery take you?">
+<meta property="og:description" content="Free range map for e-bikes and e-scooters: hills, wind and cold counted in. Routes with spoken directions, charging spots, ride stats and a riders' community.">
+<meta property="og:image" content="https://voltyonder.com/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="VoltYonder logo next to a glowing range halo on a dark map">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="VoltYonder: how far will your battery take you?">
+<meta name="twitter:description" content="Free range map for e-bikes and e-scooters: hills, wind and cold counted in.">
+<meta name="twitter:image" content="https://voltyonder.com/icons/og.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -137,7 +152,7 @@
     </ul>
     <p id="welcomeCount" class="joincount" hidden></p>
     <button type="button" id="welcomeGo" class="primary big">Get started</button>
-    <p class="hint center">Free. No account. Everything stays on your phone.</p>
+    <p class="hint center">Free. No account. Everything stays on your phone.<br><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
   </section>
 
   <section data-step="type">
@@ -235,6 +250,8 @@
     <p>Range is worked out from physics: rolling resistance, air drag at your speed, climbing and descending, motor efficiency, regen braking, pedal help on e-bikes, cold-battery loss, battery age and your reserve.</p>
     <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">fix the map</a>). Bike routes from <a href="https://brouter.de/brouter-web/" target="_blank" rel="noopener">BRouter</a>. Hills from <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">AWS Terrain Tiles</a> (USGS 3DEP, SRTM, GMTED2010, Copernicus EU-DEM, ETOPO1 and others). Weather: data from <a href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Place search by <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a>. Charging spots via <a href="https://private.coffee" target="_blank" rel="noopener">Private.coffee</a> Overpass. Hills map &copy; <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA). Vehicle specs from makers, their manuals and retailers; Settings shows the source for your vehicle.</p>
   </details>
+  <div class="btnrow"><button type="button" data-act="feedback">💬 Send feedback or report a bug</button><a class="btnlike" href="test.html">🧪 Ride-test checklist</a></div>
+  <p class="legal"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a> · <a href="rules.html">Community Guidelines</a></p>
   <button type="button" id="resetAll" class="link danger">Reset VoltYonder</button>
 </dialog>
 
@@ -252,9 +269,14 @@
     <li><b>Ride planner</b>Your range for a later ride, using the forecast temperature and wind.</li>
     <li><b>Ride history and GPX export</b>Every ride saved, ready to export to Strava and other apps.</li>
     <li><b>Battery health</b>See how much capacity your battery has lost over time.</li>
+    <li><b>Community</b>Post your rides, and like and comment on everyone else’s.</li>
   </ul>
   <p id="plusNote" class="hint"></p>
   <button type="button" id="plusGo" class="primary">Start free beta</button>
+  <div id="plusKey" class="pluskey" hidden>
+    <p class="hint">Already paid? Enter the license key from your receipt email.</p>
+    <div class="cform"><input id="plusKeyIn" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="License key"><button type="button" id="plusKeyGo">Unlock</button></div>
+  </div>
   <button type="button" id="plusOff" class="link" hidden>Turn Plus off on this device</button>
 </dialog>
 
@@ -283,6 +305,7 @@
 <dialog id="commDlg" class="tall" aria-labelledby="commTitle">
   <div class="dhead"><h2 id="commTitle">🌍 Community</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <p class="hint">Be kind and keep it safe: read the <a href="rules.html" target="_blank">Community Guidelines</a>.</p>
   <p id="commPlus" class="tease">Anyone can look. <b>VoltYonder Plus</b> riders can post, like and comment. <button type="button" class="link" data-act="plus">See Plus</button></p>
   <button type="button" class="primary big" data-act="c-new">＋ Share a ride</button>
   <div id="commFeed" class="cfeed"></div>
@@ -292,6 +315,19 @@
   <div class="dhead"><h2 id="postTitle">Share a ride</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <div id="postBody" class="postbody"></div>
+</dialog>
+
+<dialog id="fbDlg" aria-labelledby="fbTitle">
+  <div class="dhead"><h2 id="fbTitle">Send feedback</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="seg fbkind" role="radiogroup" aria-label="Kind of feedback">
+    <button type="button" data-fbkind="bug" aria-pressed="true">🐞 Bug</button><button type="button" data-fbkind="idea" aria-pressed="false">💡 Idea</button><button type="button" data-fbkind="other" aria-pressed="false">💬 Other</button>
+  </div>
+  <label>What happened, or what would you like?<textarea id="fbText" rows="5" maxlength="2000" placeholder="For a bug: what you did, what you expected, and what happened instead."></textarea></label>
+  <label>Contact, if you’d like a reply (optional)<input id="fbContact" type="text" maxlength="120" autocomplete="off" placeholder="Email or anything we can reach you at"></label>
+  <label class="check"><input id="fbTech" type="checkbox" checked> Include technical details (app version, device, settings and recent errors; never your location)</label>
+  <button type="button" class="primary big" data-act="fb-send">Send</button>
+  <p class="hint">Messages go to the VoltYonder developer. See the <a href="privacy.html" target="_blank">Privacy Policy</a>.</p>
 </dialog>
 
 <dialog id="statsDlg" aria-labelledby="statsTitle">

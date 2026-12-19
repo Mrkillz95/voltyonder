@@ -726,3 +726,13 @@ dialog.tall { height: min(92vh, 900px); }
 
 /* A pop in place (the badge pop-up's "pop" also centres it, so it isn't reused). */
 @keyframes popin { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- legal links and feedback ---------- */
+p.legal { margin: 14px 0 4px; font-size: 13px; color: var(--muted); }
+p.legal a, .welcome .hint a { color: var(--muted); }
+.btnlike { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); text-decoration: none; font-weight: 600; }
+.fbkind { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+#fbDlg textarea { width: 100%; resize: vertical; }
+.seg button[aria-pressed=true] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.pluskey { margin-top: 10px; }
+.pluskey .cform input { font-family: ui-monospace, monospace; }

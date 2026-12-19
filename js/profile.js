@@ -1,6 +1,11 @@
 // VoltYonder rider profiles. Loaded before everything else: picks the current rider on this device,
 // gives every saved key that rider's suffix (the first rider keeps the plain keys, so nothing moves),
 // and applies their colour. Profiles live only in this browser's storage.
+// Recent errors, kept in memory only, so a bug report can include them (if the rider ticks the box).
+window.VY_ERRORS = [];
+addEventListener('error', e => { window.VY_ERRORS.push(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}`); window.VY_ERRORS.splice(0, window.VY_ERRORS.length - 8); });
+addEventListener('unhandledrejection', e => { window.VY_ERRORS.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); window.VY_ERRORS.splice(0, window.VY_ERRORS.length - 8); });
+
 (() => {
   'use strict';
   const STORE = 'voltyonder.profiles';

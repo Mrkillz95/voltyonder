@@ -65,3 +65,23 @@ CREATE TABLE IF NOT EXISTS stats (
   value INTEGER NOT NULL
 );
 INSERT OR IGNORE INTO stats (key, value) VALUES ('visitors', 0);
+
+-- Feedback and bug reports from the app (read on the admin page).
+CREATE TABLE IF NOT EXISTS feedback (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  contact TEXT NOT NULL DEFAULT '',
+  tech TEXT NOT NULL DEFAULT '',
+  created INTEGER NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  ip TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS feedback_open ON feedback (done, created DESC);
+
+-- Plus license keys already checked with the payment company (stored hashed), so we don't ask every time.
+CREATE TABLE IF NOT EXISTS licenses (
+  key TEXT PRIMARY KEY,
+  valid INTEGER NOT NULL,
+  checked INTEGER NOT NULL
+);

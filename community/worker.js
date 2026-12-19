@@ -6,7 +6,9 @@
 // which proves who posted (to delete your own posts) without storing anything that identifies a person.
 // IP addresses are only kept as a salted hash, for rate limits.
 //
-// Settings (wrangler.toml [vars] / secrets): ALLOWED_ORIGINS, ADMIN_TOKEN (secret), TURNSTILE_SECRET (secret, optional).
+// Settings (wrangler.toml [vars] / secrets): ALLOWED_ORIGINS, ADMIN_TOKEN (secret), TURNSTILE_SECRET (secret, optional),
+// PLUS_REQUIRED ("true" once Plus is paid: posting, liking and commenting then need a valid license key),
+// LS_STORE_ID (optional: only accept license keys from this Lemon Squeezy store).
 
 const MAX_IMG = 1_500_000;          // bytes, after the app has shrunk it
 const HIDE_AT = 3;                  // reports that hide a post or comment until reviewed
@@ -83,6 +85,28 @@ async function report(env, kind, target, author, reason) {
   return json({ ok: true });
 }
 
+// ----- VoltYonder Plus license keys (Lemon Squeezy's public license check; no secret key needed)
+async function licenseValid(env, key) {
+  key = String(key || '').trim();
+  if (!/^[A-Za-z0-9-]{8,80}$/.test(key)) return false;
+  const h = await sha('vy-license:' + key);
+  const cached = await env.DB.prepare('SELECT valid, checked FROM licenses WHERE key = ?').bind(h).first();
+  if (cached && now() - cached.checked < 12 * 3600e3) return !!cached.valid;
+  let valid = false;
+  try {
+    const r = await fetch('https://api.lemonsqueezy.com/v1/licenses/validate', {
+      method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'license_key=' + encodeURIComponent(key),
+    });
+    const j = await r.json();
+    valid = !!j.valid && j.license_key?.status === 'active' && (!env.LS_STORE_ID || String(j.meta?.store_id) === String(env.LS_STORE_ID));
+  } catch { return !!cached?.valid; } // the check is down: keep the last answer
+  await env.DB.prepare('INSERT INTO licenses (key, valid, checked) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET valid = excluded.valid, checked = excluded.checked')
+    .bind(h, valid ? 1 : 0, now()).run();
+  return valid;
+}
+const needsPlus = async (env, b) => env.PLUS_REQUIRED === 'true' && !(await licenseValid(env, b.license));
+
 async function counts(env) {
   const total = await env.DB.prepare("SELECT value FROM stats WHERE key = 'visitors'").first();
   const online = await env.DB.prepare('SELECT COUNT(*) AS n FROM visitors WHERE last > ?').bind(now() - 5 * 60000).first();
@@ -105,6 +129,24 @@ async function api(req, env, url) {
   }
   if (path === '/api/count' && method === 'GET') return json(await counts(env), 200, { 'cache-control': 'public, max-age=10' });
 
+  // ----- Plus license check (the app asks when someone enters their key)
+  if (path === '/api/license' && method === 'POST') {
+    const b = await body(req);
+    return json({ valid: await licenseValid(env, b.key) });
+  }
+
+  // ----- feedback and bug reports
+  if (path === '/api/feedback' && method === 'POST') {
+    const b = await body(req), text = clean(b.text, 2000);
+    if (!text) return bad('Write something first.');
+    const iph = await ipHash(req, env);
+    const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM feedback WHERE ip = ? AND created > ?').bind(iph, now() - 36e5).first();
+    if (recent.n >= 5) return bad('Thanks! That’s plenty for now: try again in an hour.', 429);
+    await env.DB.prepare('INSERT INTO feedback (id, kind, text, contact, tech, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(newId(), ['bug', 'idea', 'other'].includes(b.kind) ? b.kind : 'other', text, clean(b.contact, 120), clean(b.tech, 3000), now(), iph).run();
+    return json({ ok: true });
+  }
+
   // ----- the feed
   if (path === '/api/posts' && method === 'GET') {
     const before = Number(url.searchParams.get('before')) || now() + 1;
@@ -126,6 +168,7 @@ async function api(req, env, url) {
     const b = await body(req), author = await whoami(b);
     if (!author) return bad('Missing device key');
     if (b.age13 !== true) return bad('You need to be 13 or older to post.');
+    if (await needsPlus(env, b)) return bad('Posting is part of VoltYonder Plus.', 402);
     const ip = req.headers.get('cf-connecting-ip') || '';
     if (!(await turnstileOk(env, b.turnstile, ip))) return bad('The bot check didn’t pass. Please try again.', 403);
     const iph = await ipHash(req, env), day = now() - 864e5;
@@ -159,8 +202,9 @@ async function api(req, env, url) {
 
   // ----- likes
   if ((m = path.match(/^\/api\/posts\/([a-z0-9]{16})\/like$/)) && method === 'POST') {
-    const author = await whoami(await body(req));
+    const lb = await body(req), author = await whoami(lb);
     if (!author) return bad('Missing device key');
+    if (await needsPlus(env, lb)) return bad('Likes are part of VoltYonder Plus.', 402);
     const p = await env.DB.prepare('SELECT id FROM posts WHERE id = ? AND hidden = 0').bind(m[1]).first();
     if (!p) return bad('Not found', 404);
     const del = await env.DB.prepare('DELETE FROM likes WHERE post = ? AND author = ?').bind(m[1], author).run();
@@ -180,6 +224,7 @@ async function api(req, env, url) {
     const b = await body(req), author = await whoami(b);
     if (!author) return bad('Missing device key');
     if (b.age13 !== true) return bad('You need to be 13 or older to comment.');
+    if (await needsPlus(env, b)) return bad('Comments are part of VoltYonder Plus.', 402);
     const text = clean(b.text, 300);
     if (!text) return bad('Write something first.');
     const p = await env.DB.prepare('SELECT id FROM posts WHERE id = ? AND hidden = 0').bind(m[1]).first();
@@ -224,7 +269,8 @@ async function api(req, env, url) {
       const posts = (await env.DB.prepare('SELECT id, name, emoji, caption, created, reports, hidden FROM posts WHERE reports > 0 OR hidden = 1 ORDER BY hidden DESC, reports DESC, created DESC LIMIT 100').all()).results;
       const recent = (await env.DB.prepare('SELECT id, name, emoji, caption, created, reports, hidden FROM posts ORDER BY created DESC LIMIT 50').all()).results;
       const comments = (await env.DB.prepare('SELECT id, post, name, emoji, text, created, reports, hidden FROM comments WHERE reports > 0 OR hidden = 1 ORDER BY hidden DESC, reports DESC, created DESC LIMIT 100').all()).results;
-      return json({ posts, recent, comments });
+      const feedback = (await env.DB.prepare('SELECT id, kind, text, contact, tech, created, done FROM feedback ORDER BY done, created DESC LIMIT 100').all()).results;
+      return json({ posts, recent, comments, feedback });
     }
     if (path === '/api/admin/img' && method === 'GET') { // see hidden pictures too
       const p = await env.DB.prepare('SELECT img FROM posts WHERE id = ?').bind(url.searchParams.get('id') || '').first();
@@ -233,6 +279,12 @@ async function api(req, env, url) {
     if (path === '/api/admin/action' && method === 'POST') {
       const b = await body(req), table = b.kind === 'comment' ? 'comments' : 'posts';
       if (!/^[a-z0-9]{16}$/.test(b.id || '')) return bad('Bad id');
+      if (b.kind === 'feedback') {
+        if (b.action === 'delete') await env.DB.prepare('DELETE FROM feedback WHERE id = ?').bind(b.id).run();
+        else if (b.action === 'done') await env.DB.prepare('UPDATE feedback SET done = 1 WHERE id = ?').bind(b.id).run();
+        else return bad('Bad action');
+        return json({ ok: true });
+      }
       if (b.action === 'delete') {
         if (table === 'posts') {
           await env.DB.batch([
@@ -273,8 +325,9 @@ async function img(id){const r=await call('/api/admin/img?id='+id);return r.ok?U
 async function load(){T=$('#tok').value.trim();sessionStorage.setItem('vyAdmin',T);const r=await call('/api/admin/queue');if(!r.ok){$('#out').textContent='Wrong token.';return}
 const d=await r.json(),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),when=t=>new Date(t).toLocaleString();
 const post=p=>'<div class="row" data-id="'+p.id+'"><img data-img="'+p.id+'"><div><b>'+esc(p.emoji+' '+p.name)+'</b> <small>'+when(p.created)+' · '+p.reports+' reports</small>'+(p.hidden?' <span class="hid">HIDDEN</span>':'')+'<br>'+esc(p.caption)+'</div><button data-a="restore" data-k="post">Restore</button><button data-a="hide" data-k="post">Hide</button><button class="del" data-a="delete" data-k="post">Delete</button></div>';
+const fb=f=>'<div class="row" data-id="'+f.id+'"'+(f.done?' style="opacity:.5"':'')+'><div><b>'+({bug:'🐞 Bug',idea:'💡 Idea',other:'💬 Other'}[f.kind]||f.kind)+'</b> <small>'+when(f.created)+(f.contact?' · reply to: '+esc(f.contact):'')+'</small><br>'+esc(f.text).replace(/\\n/g,'<br>')+(f.tech?'<details><summary><small>Technical details</small></summary><pre style="white-space:pre-wrap;font-size:12px">'+esc(f.tech)+'</pre></details>':'')+'</div>'+(f.done?'':'<button data-a="done" data-k="feedback">Done</button>')+'<button class="del" data-a="delete" data-k="feedback">Delete</button></div>';
 const com=c=>'<div class="row" data-id="'+c.id+'"><div><b>'+esc(c.emoji+' '+c.name)+'</b> <small>'+when(c.created)+' · '+c.reports+' reports</small>'+(c.hidden?' <span class="hid">HIDDEN</span>':'')+'<br>'+esc(c.text)+'</div><button data-a="restore" data-k="comment">Restore</button><button class="del" data-a="delete" data-k="comment">Delete</button></div>';
-$('#out').innerHTML='<h2>Reported or hidden posts ('+d.posts.length+')</h2>'+(d.posts.map(post).join('')||'<p>None 🎉</p>')+'<h2>Reported or hidden comments ('+d.comments.length+')</h2>'+(d.comments.map(com).join('')||'<p>None 🎉</p>')+'<h2>Newest posts</h2>'+d.recent.map(post).join('');
+$('#out').innerHTML='<h2>Reported or hidden posts ('+d.posts.length+')</h2>'+(d.posts.map(post).join('')||'<p>None 🎉</p>')+'<h2>Reported or hidden comments ('+d.comments.length+')</h2>'+(d.comments.map(com).join('')||'<p>None 🎉</p>')+'<h2>Feedback inbox ('+d.feedback.filter(f=>!f.done).length+' new)</h2>'+(d.feedback.map(fb).join('')||'<p>None yet.</p>')+'<h2>Newest posts</h2>'+d.recent.map(post).join('');
 for(const el of document.querySelectorAll('[data-img]'))img(el.dataset.img).then(u=>{if(u)el.src=u})}
 $('#go').onclick=load;if(T)load();
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const id=b.closest('[data-id]').dataset.id;

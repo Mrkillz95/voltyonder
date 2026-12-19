@@ -40,18 +40,50 @@
     $('#plusGo').hidden = plusOn();
     $('#plusGo').textContent = beta ? 'Start free beta' : `Get Plus for ${c.monthly} a month`;
     $('#plusOff').hidden = !plusOn();
+    $('#plusKey').hidden = beta || plusOn();
     plusDlg.showModal();
   }
-  $('#plusGo').addEventListener('click', () => {
-    if (CFG.plus.mode === 'paid' && CFG.plus.checkoutUrl) { location.href = CFG.plus.checkoutUrl; return; }
-    S.plus = { on: true, since: Date.now(), beta: CFG.plus.mode !== 'paid' };
+  // ---------- paid Plus: a license key from the checkout, checked by the community server
+  async function checkKey(key) {
+    const r = await fetch(CFG.community + '/api/license', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) });
+    if (!r.ok) throw new Error('check failed');
+    return !!(await r.json()).valid;
+  }
+  function turnOn(extra = {}) {
+    S.plus = { on: true, since: Date.now(), beta: CFG.plus.mode !== 'paid', ...extra };
     save();
     rememberVehicle();
     plusDlg.close();
-    V.toast('Plus is on.');
+    V.toast('Plus is on. Enjoy! ⚡');
     placeMarks();
     calcCommute();
     V.update();
+  }
+  $('#plusKeyGo')?.addEventListener('click', async () => {
+    const key = $('#plusKeyIn').value.trim();
+    if (!key) { V.toast('Paste the license key from your receipt.'); return; }
+    try {
+      if (await checkKey(key)) turnOn({ key, checked: Date.now() });
+      else V.toast('That key isn’t valid or active. Check your receipt email.');
+    } catch { V.toast('Couldn’t check the key right now. Try again in a minute.'); }
+  });
+  // Re-check a paid key every few days; when Plus goes paid, the free beta ends on this device.
+  (async () => {
+    if (CFG.plus.mode !== 'paid' || !S.plus?.on) return;
+    if (!S.plus.key) {
+      S.plus = { on: false }; save();
+      V.toast('The free Plus beta has ended. Thanks for testing! Get Plus to keep it.');
+      return;
+    }
+    if (Date.now() - (S.plus.checked || 0) < 3 * 864e5) return;
+    try {
+      if (await checkKey(S.plus.key)) { S.plus.checked = Date.now(); save(); }
+      else { S.plus = { on: false }; save(); V.update(); V.toast('Your Plus subscription has ended.'); }
+    } catch { /* offline: try again next time */ }
+  })();
+  $('#plusGo').addEventListener('click', () => {
+    if (CFG.plus.mode === 'paid') { if (CFG.plus.checkoutUrl) location.href = CFG.plus.checkoutUrl; return; }
+    turnOn();
   });
   $('#plusOff').addEventListener('click', () => {
     S.plus = { on: false };

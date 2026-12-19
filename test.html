@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ride-test checklist · VoltYonder</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="legal.css">
+<style>
+.tcase { padding: 12px 14px; margin: 10px 0; border: 1px solid var(--line); border-radius: 14px; }
+.tcase p { margin: 0 0 8px; }
+.tbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tbtns button { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; }
+.tbtns button[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 700; }
+.tcase input { width: 100%; margin-top: 8px; min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; }
+.done { position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); }
+.done button { width: 100%; min-height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font: 700 17px/1 Inter, system-ui, sans-serif; }
+#progress { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="./">← Back to VoltYonder</a></div>
+  <h1>🧪 Ride-test checklist</h1>
+  <p class="meta">Take VoltYonder on a real ride and mark how each part did. Your answers are saved on this phone as you go. When you’re done, send them to the developer in one tap.</p>
+  <p class="box">Safety first: only look at your phone when you’ve stopped. Set things up before you ride, and listen to the directions instead of watching them.</p>
+  <h2>Before you ride</h2>
+  <div class="tcase" data-k="setup"><p>Open voltyonder.com, Add to Home Screen, pick your Phantom A10, and set the battery to what the scooter’s display shows.</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="gps"><p>Allow location with Precise Location on. Does the GPS line say “within 30 ft” or better?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="halo"><p>Does the range halo look about right for how far you know the A10 goes?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="voice"><p>Settings → Directions voice: pick a voice and tap it. Did you hear the sample?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <h2>Ride 1: a planned trip with directions</h2>
+  <div class="tcase" data-k="plan"><p>Search a place 1–3 miles away. Write down the “Arrive with __%” it predicts.</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="turns"><p>Tap Start directions (volume up, phone mounted or in a pocket). Are turns announced early enough, with the right street names?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="offroute"><p>Somewhere safe, take a wrong turn on purpose. Does it say “Off route” and find a new route within about 10 seconds?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="arrive"><p>Is the arrival announced when you get there?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="battery"><p>Compare the battery on arrival with the prediction. How far off was it?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <h2>Ride 2: Ride mode</h2>
+  <div class="tcase" data-k="speed"><p>Start 🏁 Ride mode. Does its speed match the scooter’s display within 1–2 mph?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="distance"><p>After the ride, does its distance match the scooter’s trip meter?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="replay"><p>End the ride: do ▶ Replay and 📤 Share card work?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <h2>Everything else</h2>
+  <div class="tcase" data-k="panel"><p>Can you slide the bottom panel down and back up easily with your thumb?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="explorer"><p>Drag the 🎯 explorer pin around. Do the “you can make it / too far” answers seem sensible?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="charging"><p>Turn on charging spots (Plus). Do chargers near you show up?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="stats"><p>Did your miles, challenges and badges count the ride?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <div class="tcase" data-k="screen"><p>Did the screen stay on during directions, and was your phone’s battery drain OK?</p><div class="tbtns"><button type="button" data-v="ok">✅ Works</button><button type="button" data-v="meh">⚠️ So-so</button><button type="button" data-v="bad">❌ Broken</button></div><input type="text" maxlength="300" placeholder="Notes (optional)"></div>
+  <p id="progress"></p>
+  <div class="done"><button type="button" id="send">Send results to the developer</button></div>
+</main>
+<script>
+(() => {
+  const API = 'https://voltyonder-community.voltyonder-community.workers.dev';
+  const KEY = 'voltyonder.ridetest.v1';
+  const st = JSON.parse(localStorage.getItem(KEY) || '{}');
+  const keep = () => localStorage.setItem(KEY, JSON.stringify(st));
+  const cases = [...document.querySelectorAll('.tcase')];
+  function paint() {
+    let n = 0;
+    for (const c of cases) {
+      const s = st[c.dataset.k] || {};
+      c.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === s.v)));
+      c.querySelector('input').value = s.note || '';
+      if (s.v) n++;
+    }
+    document.getElementById('progress').textContent = `${n} of ${cases.length} checked`;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.tbtns button');
+    if (!b) return;
+    const k = b.closest('.tcase').dataset.k;
+    st[k] = { ...(st[k] || {}), v: st[k]?.v === b.dataset.v ? '' : b.dataset.v };
+    keep(); paint();
+  });
+  document.addEventListener('input', e => {
+    const c = e.target.closest('.tcase');
+    if (!c) return;
+    st[c.dataset.k] = { ...(st[c.dataset.k] || {}), note: e.target.value };
+    keep(); paint();
+  });
+  document.getElementById('send').addEventListener('click', async e => {
+    const btn = e.currentTarget, mark = { ok: '✅', meh: '⚠️', bad: '❌' };
+    const lines = cases.map(c => { const s = st[c.dataset.k] || {}; return `${mark[s.v] || '·'} ${c.dataset.k}${s.note ? ': ' + s.note : ''}`; });
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await fetch(API + '/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'bug', text: 'Ride-test results\n' + lines.join('\n'), tech: navigator.userAgent }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'failed');
+      btn.textContent = 'Sent. Thank you! 🙏';
+    } catch (err) { btn.disabled = false; btn.textContent = 'Couldn’t send. Try again'; alert(err.message); }
+  });
+  paint();
+})();
+</script>
+</body>
+</html>
