@@ -22,12 +22,16 @@
   // ================= profiles =================
   const EMOJI = ['🛴', '🚲', '⚡', '🦊', '🐯', '🐼', '🦄', '🐸', '🐙', '🚀', '🌈', '🔥', '🌊', '🌵', '🍕', '🎧', '🎮', '👾', '🤖', '😎', '🥷', '🦸', '🐉', '🏁'];
   const COLORS = ['', '#16a34a', '#f97316', '#e11d48', '#a855f7', '#06b6d4', '#eab308', '#ec4899'];
+  // Plus-only looks.
+  const PLUS_EMOJI = ['👑', '💎', '🦁', '🐺', '🦅', '🏍️', '🌌', '🛸'];
+  const PLUS_COLORS = ['#d4af37', '#14b8a6', '#8b5cf6', '#ff3864', '#22d3ee', '#84cc16'];
   const meDlg = $('#meDlg');
   if (meDlg) closeOnBackdrop(meDlg);
   function paintAvatar() {
     const b = $('#meBtn');
-    if (b && P) b.textContent = P.cur.emoji || '🛴';
+    if (b && P) { b.textContent = P.cur.emoji || '🛴'; b.classList.toggle('plusring', V.plusOn()); }
   }
+  V.on('update', paintAvatar);
   function openMe() {
     if (!P || !meDlg) return;
     const cur = P.cur, f = V.fun;
@@ -36,8 +40,11 @@
       `<div class="mehead"><span class="bigav">${cur.emoji || '🛴'}</span><div><b>${esc(cur.name || 'Rider')}</b>` +
       `<small>Level ${L} ${esc(f?.title?.(L) || '')} · ${x} XP · ${one(t.all)} mi · ${Object.keys(f?.badges?.() || {}).length} badges</small></div></div>` +
       `<label>Your name<input id="meName" type="text" maxlength="24" autocomplete="nickname" value="${esc(cur.name || '')}" placeholder="Rider"></label>` +
-      `<p class="lbl">Avatar</p><div class="emojis">${EMOJI.map(e => `<button type="button" data-emoji="${e}" aria-pressed="${e === cur.emoji}">${e}</button>`).join('')}</div>` +
-      `<p class="lbl">Colour</p><div class="swatches">${COLORS.map(c => `<button type="button" data-color="${c}" aria-pressed="${c === (cur.color || '')}" aria-label="${c || 'Default blue'}" style="background:${c || '#4f6bff'}"></button>`).join('')}</div>` +
+      `<p class="lbl">Avatar</p><div class="emojis">${EMOJI.map(e => `<button type="button" data-emoji="${e}" aria-pressed="${e === cur.emoji}">${e}</button>`).join('')}` +
+        PLUS_EMOJI.map(e => `<button type="button" data-emoji="${e}" data-plus="1" class="${V.plusOn() ? '' : 'locked'}" aria-pressed="${e === cur.emoji}" title="Plus">${e}</button>`).join('') + '</div>' +
+      `<p class="lbl">Colour</p><div class="swatches">${COLORS.map(c => `<button type="button" data-color="${c}" aria-pressed="${c === (cur.color || '')}" aria-label="${c || 'Default blue'}" style="background:${c || '#4f6bff'}"></button>`).join('')}` +
+        PLUS_COLORS.map(c => `<button type="button" data-color="${c}" data-plus="1" class="${V.plusOn() ? '' : 'locked'}" aria-pressed="${c === (cur.color || '')}" aria-label="Plus colour ${c}" style="background:${c}"></button>`).join('') + '</div>' +
+      (V.plusOn() ? '' : '<p class="hint">🔒 The last avatars and colours are Plus looks. <button type="button" class="link" data-act="plus">See Plus</button></p>') +
       `<p class="lbl">Riders on this phone</p><ul class="riders">${P.db.list.map(p => `<li class="${p.id === cur.id ? 'cur' : ''}"><span>${p.emoji || '🛴'}</span><b>${esc(p.name || 'Rider')}</b>` +
         (p.id === cur.id ? '<small>riding now</small>' : `<button type="button" data-rider="${p.id}">Switch</button>`) + '</li>').join('')}</ul>` +
       `<div class="btnrow"><button type="button" data-act="rider-add">+ Add a rider</button>` +
@@ -50,6 +57,7 @@
   });
   document.addEventListener('click', e => {
     const em = e.target.closest('[data-emoji]'), co = e.target.closest('[data-color]'), rd = e.target.closest('[data-rider]');
+    if ((em || co)?.dataset.plus && !V.plusOn()) { V.toast('That’s a Plus look.'); V.openPlus?.(); return; }
     if (em && P) { P.update({ emoji: em.dataset.emoji }); paintAvatar(); openMe(); V.fun?.paintMe?.(); return; }
     if (co && P) { P.update({ color: co.dataset.color }); openMe(); return; }
     if (rd && P) { P.switchTo(rd.dataset.rider); return; }
@@ -164,6 +172,7 @@
       `<circle cx="100" cy="100" r="92" class="batt ${batt <= 15 ? 'low' : batt <= 35 ? 'mid' : ''}" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - k)}"/></svg>` +
       `<div class="speed"><b>${Math.round(ride.speed * MPH)}</b><small>mph</small></div>` +
       `<div class="bat">🔋 ${V.pct(batt)} · ~${one(leftMi)} mi left</div></div>` +
+      (V.perks?.coachHtml?.() || '') +
       `<div class="rmtiles"><div><b>${one(ride.distM / MI)}</b><small>miles</small></div><div><b>${clock(secs)}</b><small>time</small></div>` +
       `<div><b>${Math.round(avg * MPH)}</b><small>avg mph</small></div><div><b>${Math.round(ride.top * MPH)}</b><small>top mph</small></div></div>` +
       '<button type="button" class="primary big" data-act="rm-end">End ride</button>';
@@ -178,6 +187,7 @@
     ride = null;
     document.body.classList.remove('riding');
     if (rec.distM > 50) { const list = loadRides(); list.unshift(rec); saveRides(list); }
+    V.emit('rideEnded', rec);
     rm.innerHTML = `<div class="rmdone"><span class="bigemoji">${rec.distM > 1600 ? '🏆' : '👏'}</span><h2>${rec.distM > 50 ? 'Nice ride!' : 'Ride ended'}</h2>` +
       `<p>${one(rec.distM / MI)} mi in ${clock(rec.secs)} · top ${Math.round(rec.top * MPH)} mph · used about ${V.pct(Math.max(0, rec.usedPct))}</p>` +
       (rec.distM > 50 ? `<div class="btnrow"><button type="button" class="primary" data-act="replay" data-id="${rec.id}">▶ Replay</button><button type="button" data-act="share" data-id="${rec.id}">📤 Share card</button><button type="button" data-act="post-ride" data-id="${rec.id}">🌍 Post</button></div>` : '') +
@@ -298,5 +308,5 @@
     else if (a === 'share') { const r = rec(); if (r) shareCard(r); }
   });
 
-  V.play = { drawCard, trimTrack, ridesHtml, startRideMode, endRideMode, replay, shareCard, toggleExplore, estimate, rides: loadRides, active: () => !!ride };
+  V.play = { battery: () => ride ? battNow() : null, drawCard, trimTrack, ridesHtml, startRideMode, endRideMode, replay, shareCard, toggleExplore, estimate, rides: loadRides, active: () => !!ride };
 })();

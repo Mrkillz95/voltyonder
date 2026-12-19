@@ -30,20 +30,36 @@
   const plusDlg = $('#plusDlg');
   closeOnBackdrop(plusDlg);
   V.openPlus = () => openPlus();
+  let plan = 'yearly';
+  const money = s => parseFloat(String(s).replace(/[^0-9.]/g, '')) || 0;
   function openPlus() {
-    const c = CFG.plus, beta = c.mode !== 'paid';
+    const c = CFG.plus, beta = c.mode !== 'paid', m = money(c.monthly), y = money(c.yearly);
     $('#plusMonthly').textContent = c.monthly;
     $('#plusYearly').textContent = c.yearly;
-    $('#plusNote').textContent = plusOn()
-      ? 'Plus is on for this device.'
-      : beta ? 'Plus is free while it’s in beta: payments aren’t switched on yet, so nothing is charged.'
-        : 'You’ll go to a secure checkout to pay.';
-    $('#plusGo').hidden = plusOn();
-    $('#plusGo').textContent = beta ? 'Start free beta' : `Get Plus for ${c.monthly} a month`;
+    if (m && y) {
+      $('#plusSave').textContent = `Best value · save ${Math.round((1 - y / (m * 12)) * 100)}%`;
+      $('#plusPerMonth').textContent = `about $${(y / 12).toFixed(2)} a month`;
+    }
+    const riders = V.community?.counts?.()?.riders;
+    if (riders > 20) $('#plusSocial').textContent = `Join ${riders.toLocaleString()} riders on VoltYonder. Get a coach, alerts and perks for riding more.`;
+    document.querySelectorAll('.plans .plan').forEach(b => b.setAttribute('aria-checked', String(b.dataset.plan === plan)));
+    $('#plusNote').innerHTML = plusOn()
+      ? `⚡ Plus is on for this device${S.plus.founder ? ' · ⭐ you’re a Founding Rider' : ''}.`
+      : beta ? '🎁 <b>Free while it’s in beta.</b> Nothing is charged. Join now and keep the ⭐ <b>Founding Rider</b> badge forever.'
+        : 'You’ll go to a secure checkout to pay. Cancel any time.';
+    const label = beta ? 'Start free beta' : `Get Plus · ${plan === 'yearly' ? c.yearly + ' a year' : c.monthly + ' a month'}`;
+    for (const id of ['#plusGo', '#plusGo2']) { $(id).hidden = plusOn(); $(id).textContent = label; }
     $('#plusOff').hidden = !plusOn();
     $('#plusKey').hidden = beta || plusOn();
     plusDlg.showModal();
+    plusDlg.scrollTop = 0;
   }
+  plusDlg.addEventListener('click', e => {
+    const p = e.target.closest('.plans .plan');
+    if (!p) return;
+    plan = p.dataset.plan;
+    openPlus();
+  });
   // ---------- paid Plus: a license key from the checkout, checked by the community server
   async function checkKey(key) {
     const r = await fetch(CFG.community + '/api/license', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) });
@@ -82,10 +98,19 @@
       else { S.plus = { on: false }; save(); V.update(); V.toast('Your Plus subscription has ended.'); }
     } catch { /* offline: try again next time */ }
   })();
-  $('#plusGo').addEventListener('click', () => {
-    if (CFG.plus.mode === 'paid') { if (CFG.plus.checkoutUrl) location.href = CFG.plus.checkoutUrl; return; }
-    turnOn();
-  });
+  function goPlus() {
+    if (CFG.plus.mode === 'paid') {
+      const url = plan === 'yearly' ? CFG.plus.checkoutUrlYearly || CFG.plus.checkoutUrl : CFG.plus.checkoutUrl;
+      if (url) location.href = url;
+      return;
+    }
+    turnOn({ founder: true });
+    V.fun?.confetti?.();
+  }
+  $('#plusGo').addEventListener('click', goPlus);
+  $('#plusGo2').addEventListener('click', goPlus);
+  // Everyone who had Plus during the beta is a Founding Rider.
+  if (S.plus?.on && CFG.plus.mode !== 'paid' && !S.plus.founder) { S.plus.founder = true; save(); }
   $('#plusOff').addEventListener('click', () => {
     S.plus = { on: false };
     save();
@@ -611,7 +636,8 @@
         `<button type="button" class="primary stop" data-act="ride-end">End ride</button></div>`;
     } else {
       h += `<div class="plus-actions"><button type="button" class="primary" data-act="ride-start">Start ride</button>` +
-        `<button type="button" data-act="rides">Rides${rides.length ? ` (${rides.length})` : ''}</button><button type="button" data-act="plan">Plan ahead</button></div>`;
+        `<button type="button" data-act="rides">Rides${rides.length ? ` (${rides.length})` : ''}</button><button type="button" data-act="plan">Plan ahead</button></div>` +
+        '<div class="plus-actions more"><button type="button" data-act="charge-helper">🔌 Charge helper</button><button type="button" data-act="gpx-import">📂 GPX route</button></div>';
     }
     h += `<p class="tune">${k ? `<b>My Real Range:</b> tuned from ${learnt} rides. You use ${Math.abs(Math.round((k - 1) * 100))}% ${k >= 1 ? 'more' : 'less'} than the maths predicts, so your range is adjusted.`
       : `<b>My Real Range:</b> ${learnt ? 'one more ride' : 'log 2 rides'} over a mile on this vehicle and VoltYonder learns how much battery you really use.`}</p>`;

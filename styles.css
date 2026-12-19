@@ -739,3 +739,58 @@ p.legal a, .welcome .hint a { color: var(--muted); }
 .pluskey .cform input { font-family: ui-monospace, monospace; }
 .fine.copy { margin-top: 2px; }
 .fine.copy a { color: inherit; }
+
+/* ---------- Plus screen ---------- */
+.plushero { text-align: center; padding: 6px 0 4px; }
+.plushero .pbolt { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; font-size: 30px;
+  background: linear-gradient(135deg, var(--accent), #a855f7); box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 45%, transparent); animation: floaty 3s ease-in-out infinite; }
+.plushero h3 { margin: 10px 0 4px; font: 700 22px/1.2 var(--title); }
+.plushero p { margin: 0 0 8px; color: var(--muted); }
+.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.plans .plan { display: grid; gap: 4px; padding: 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--panel); text-align: start; }
+.plans .plan[aria-checked=true] { border-color: var(--accent); background: var(--accent-soft); }
+.plans .plan b { font-size: 17px; }
+.plans .plan span { color: var(--muted); font-size: 13px; }
+.plans .tag { justify-self: start; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; }
+.plans .tag.ghost { background: var(--line); color: var(--muted); }
+.plusnote { padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
+#plusGo { width: 100%; min-height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 17px; }
+.pgroup { margin: 18px 0 6px; font-size: 16px; }
+.plusfeat .new { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #16a34a; color: #fff; font-size: 10px; font-style: normal; font-weight: 700; vertical-align: middle; }
+.pcompare { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 14px; }
+.pcompare th, .pcompare td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: center; }
+.pcompare td:first-child, .pcompare th:first-child { text-align: left; }
+.pcompare td:last-child { color: var(--accent); font-weight: 700; }
+
+/* ---------- Plus looks ---------- */
+.plusring { position: relative; }
+.icon.avatar.plusring, .merow .ring.plusring span { box-shadow: 0 0 0 2px #fff3, 0 0 14px 2px color-mix(in srgb, var(--accent) 70%, #f5b301); }
+.icon.avatar.plusring { border-color: #f5b301; }
+.merow .ring.plusring span { border-radius: 50%; margin: 7px; }
+.plustag { margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: linear-gradient(135deg, var(--accent), #a855f7); color: #fff; font-size: 11px; font-style: normal; vertical-align: middle; }
+.emojis button.locked, .swatches button.locked { opacity: .45; position: relative; }
+.emojis button.locked::after, .swatches button.locked::after { content: '🔒'; position: absolute; right: -2px; bottom: -4px; font-size: 11px; }
+
+/* ---------- Plus perks ---------- */
+.coach { display: grid; gap: 4px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .08); }
+.coach.urgent { background: color-mix(in srgb, #f59e0b 30%, transparent); }
+.coach b { font-size: 14px; opacity: .85; }
+.ridemode .lockline { color: #cbd5e1; }
+.ridemode .lockline .link { color: #fff; }
+.lockline { margin: 6px 0 0; font-size: 13px; }
+.lockline .link { margin: 0; padding: 0; font-size: 13px; }
+.tipline { margin: 6px 0 0; font-size: 14px; }
+.plus-actions.more { margin-top: 8px; }
+.plus-actions.more button { flex: 1; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-weight: 600; }
+.stops { margin: 8px 0 4px; padding-left: 4px; list-style: none; }
+.stops li { padding: 3px 0; }
+.stops .link { margin: 0 0 0 6px; padding: 0; font-size: 13px; }
+.addstop { margin: 6px 0 0; padding: 0; }
+.weekchart { width: 100%; height: auto; margin: 4px 0 8px; }
+.weekchart rect { fill: var(--accent); }
+.weekchart text { font-size: 10px; text-anchor: middle; fill: var(--muted); }
+.weekchart text.v { fill: var(--text); font-weight: 700; }
+.locked-report { position: relative; }
+.locked-report .blur { filter: blur(5px); pointer-events: none; user-select: none; opacity: .7; }
+.locked-report .lockline { position: absolute; left: 0; right: 0; top: 40%; text-align: center; padding: 10px; border-radius: 12px; background: var(--bg); box-shadow: var(--shadow); }
+#chargeDlg .grid { grid-template-columns: repeat(3, 1fr); }

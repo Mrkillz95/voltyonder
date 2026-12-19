@@ -37,6 +37,7 @@
     day.m += d;
     day.s += dt;
     try { day.wh += d / MI * V.prof().whPerMi; } catch { /* no vehicle yet */ }
+    if (V.plusOn()) st.n.bonusXp = (st.n.bonusXp || 0) + d / MI * 10; // Plus: double XP for miles
     const h = new Date(t).getHours();
     if (h < 7) bump('early');
     if (h >= 21) bump('night');
@@ -55,7 +56,7 @@
 
   // ---------- XP and rider levels: 10 XP a mile, 50 a badge, plus daily challenges
   const TITLES = ['Rookie', 'Rider', 'Cruiser', 'Commuter', 'Explorer', 'Trailblazer', 'Road Captain', 'Volt Master', 'Legend'];
-  const xp = () => Math.round(totals().all * 10) + 50 * Object.keys(st.badges).length + (st.n.cxp || 0);
+  const xp = () => Math.round(totals().all * 10 + (st.n.bonusXp || 0)) + 50 * Object.keys(st.badges).length + (st.n.cxp || 0);
   const levelFor = x => Math.floor((1 + Math.sqrt(1 + 0.08 * x)) / 2); // level L starts at 50·L·(L-1) XP
   const floorXp = L => 50 * L * (L - 1);
   const title = L => L <= TITLES.length ? TITLES[L - 1] : `Legend ${L - TITLES.length + 1}`;
@@ -96,10 +97,11 @@
     for (const [id, icon, text, gain, test] of todays()) {
       if (st.daily.done[id] || !test()) continue;
       st.daily.done[id] = true;
-      st.n.cxp = (st.n.cxp || 0) + gain;
+      const got = V.plusOn() ? gain * 2 : gain; // Plus: double XP
+      st.n.cxp = (st.n.cxp || 0) + got;
       keep(true);
       confetti();
-      celebrate(icon, `${text} (+${gain} XP)`, 'Challenge done');
+      celebrate(icon, `${text} (+${got} XP${V.plusOn() ? ', 2× Plus' : ''})`, 'Challenge done');
     }
     checkLevel();
     paintMe();
@@ -163,6 +165,7 @@
     ['looper', '🔁', 'Loop rider', 'Finish a ride idea loop', () => (st.n.loops || 0) > 0],
     ['planet', '🌱', 'Planet saver', 'Save 50 lb of CO₂ versus driving', t => t.co2 >= 50],
     ['saver', '💵', 'Money saver', 'Save $25 versus driving', t => t.money >= 25],
+    ['founder', '⭐', 'Founding Rider', 'Join Plus during the beta', () => !!S.plus?.founder],
   ];
   function checkBadges() {
     const t = totals();
@@ -198,7 +201,7 @@
   V.on('arrived', t => {
     bump('arrived');
     bumpDay('arrived');
-    if (t?.dest?.via) bump('loops');
+    if (t?.dest?.loop) bump('loops');
     checkBadges();
   });
 
@@ -220,6 +223,7 @@
       `<div><b>${one(t.best)}</b><small>best day (mi)</small></div>` +
       `</div>` +
       `<p class="goalrow">Weekly goal: <input id="goalIn" type="number" min="1" max="500" value="${st.goal}" inputmode="numeric"> miles · Level ${levelFor(xp())} ${esc(title(levelFor(xp())))} · ${xp()} XP</p>` +
+      (V.perks?.reportHtml?.() || '') +
       (V.play?.ridesHtml?.() || '') +
       `<p class="saved">Versus driving, you've saved about <b>$${t.money.toFixed(2)}</b> and <b>${one(t.co2)} lb of CO₂</b> over ${t.days} riding day${t.days === 1 ? '' : 's'}${t.hours >= 1 ? ` and ${one(t.hours)} hours in the saddle` : ''}.</p>` +
       `<h3>Badges <small>${got} of ${BADGES.length}</small></h3>` +
@@ -386,10 +390,10 @@
     const t = totals(), goal = st.goal, k = Math.min(1, t.week / goal), C = 2 * Math.PI * 22;
     const prof = window.VY_PROFILE?.cur || {};
     row.innerHTML =
-      `<button type="button" class="ring" data-act="me" aria-label="Weekly goal: ${one(t.week)} of ${goal} miles">` +
+      `<button type="button" class="ring${V.plusOn() ? ' plusring' : ''}" data-act="me" aria-label="Weekly goal: ${one(t.week)} of ${goal} miles">` +
       `<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" class="track"/><circle cx="26" cy="26" r="22" class="prog" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - k)}"/></svg>` +
       `<span>${prof.emoji || '🛴'}</span></button>` +
-      `<div class="lvl"><b>${esc(prof.name ? prof.name + ' · ' : '')}Level ${L} ${esc(title(L))}</b>` +
+      `<div class="lvl"><b>${esc(prof.name ? prof.name + ' · ' : '')}Level ${L} ${esc(title(L))}${V.plusOn() ? ' <i class="plustag">⚡ Plus' + (S.plus?.founder ? ' ⭐' : '') + '</i>' : ''}</b>` +
       `<div class="xpbar"><i style="width:${Math.round((x - lo) / (hi - lo) * 100)}%"></i></div>` +
       `<small>${x - lo} / ${hi - lo} XP · this week ${one(t.week)} of ${goal} mi${k >= 1 ? ' ✅' : ''}</small></div>`;
     const list = todays();
@@ -399,7 +403,8 @@
       list.map(([id, icon, text, gain]) => `<li class="${st.daily.done[id] ? 'done' : ''}"><span>${st.daily.done[id] ? '✅' : icon}</span>${esc(text)}<small>+${gain} XP</small></li>`).join('') + '</ul>';
   }
   document.addEventListener('toggle', e => { if (e.target.id === 'chalBox') chalOpen = e.target.open; }, true);
-  V.on('update', () => { paintBox(); loadToday(); paintToday(); });
+  let plusWas = V.plusOn();
+  V.on('update', () => { paintBox(); loadToday(); paintToday(); if (V.plusOn() !== plusWas) { plusWas = V.plusOn(); checkBadges(); paintMe(); } });
   // A new day brings new challenges, even if the app stays open.
   setInterval(() => { if (st.daily.date !== dayKey()) { st.daily = { date: dayKey(), n: {}, done: {} }; keep(); paintMe(); } }, 60000);
 
@@ -419,7 +424,7 @@
     else if (a === 'idea-go') {
       const x = ideas?.[+b.dataset.i], o = V.origin();
       if (!x || !o) return;
-      V.planRoute({ lat: o.lat, lon: o.lon, name: `${V.mi(x.distM)} mi loop${x.name ? ' via ' + x.name : ''}`, place: 'Ride idea', via: [x.p1, x.p2] });
+      V.planRoute({ lat: o.lat, lon: o.lon, name: `${V.mi(x.distM)} mi loop${x.name ? ' via ' + x.name : ''}`, place: 'Ride idea', loop: true, via: [x.p1, x.p2] });
     } else if (a === 'stats-reset' && confirm('Reset all your riding stats and badges? This can’t be undone.')) {
       st.days = {}; st.badges = {}; st.n = {}; st.level = 1; st.daily = { date: dayKey(), n: {}, done: {} };
       keep(true);

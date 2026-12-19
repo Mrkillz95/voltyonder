@@ -261,25 +261,60 @@
 <dialog id="plusDlg" aria-labelledby="plusTitle">
   <div class="dhead"><h2 id="plusTitle">VoltYonder Plus</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-  <p class="plusprice"><b id="plusMonthly">$4.99</b> a month, or <b id="plusYearly">$34.99</b> a year</p>
-  <ul class="plusfeat">
-    <li><b>My Real Range</b>Learns from your rides and tunes every estimate to you, your bike and how you ride.</li>
-    <li><b>Live ride alerts</b>Spoken low-battery and “turn back now” warnings while you ride.</li>
-    <li><b>Battery-saver routes</b>Compares up to 3 routes and picks the one that uses the least battery.</li>
-    <li><b>Charging spots</b>Places to charge an e-bike or scooter, on the map.</li>
-    <li><b>Saved places and commute check</b>Home and work saved, and how many days your commute lasts on one charge.</li>
-    <li><b>Garage</b>Keep all your rides and switch between them in one tap.</li>
-    <li><b>Ride planner</b>Your range for a later ride, using the forecast temperature and wind.</li>
-    <li><b>Ride history and GPX export</b>Every ride saved, ready to export to Strava and other apps.</li>
-    <li><b>Battery health</b>See how much capacity your battery has lost over time.</li>
-    <li><b>Community</b>Post your rides, and like and comment on everyone else’s.</li>
-  </ul>
-  <p id="plusNote" class="hint"></p>
+  <div class="plushero"><span class="pbolt">⚡</span><h3>Ride further, safer and smarter</h3><p id="plusSocial">Everything in VoltYonder, plus a coach, alerts and perks for riders who ride a lot.</p></div>
+  <div class="plans" role="radiogroup" aria-label="Choose a plan">
+    <button type="button" class="plan" data-plan="yearly" role="radio" aria-checked="true"><small class="tag" id="plusSave">Best value</small><b><span id="plusYearly">$34.99</span> a year</b><span id="plusPerMonth">about $2.92 a month</span></button>
+    <button type="button" class="plan" data-plan="monthly" role="radio" aria-checked="false"><small class="tag ghost">Flexible</small><b><span id="plusMonthly">$4.99</span> a month</b><span>cancel any time</span></button>
+  </div>
+  <p id="plusNote" class="plusnote"></p>
   <button type="button" id="plusGo" class="primary">Start free beta</button>
   <div id="plusKey" class="pluskey" hidden>
     <p class="hint">Already paid? Enter the license key from your receipt email.</p>
     <div class="cform"><input id="plusKeyIn" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="License key"><button type="button" id="plusKeyGo">Unlock</button></div>
   </div>
+  <h3 class="pgroup">🧠 Ride smarter</h3>
+  <ul class="plusfeat">
+    <li><b>Range coach <i class="new">New</i></b>Live advice while you ride: “switch to Eco to arrive with 18% instead of 9%”.</li>
+    <li><b>My Real Range</b>Learns from your rides and tunes every estimate to you, your bike and how you ride.</li>
+    <li><b>Battery-saver routes</b>Compares up to 3 routes and picks the one that uses the least battery.</li>
+    <li><b>Multi-stop trips and GPX routes <i class="new">New</i></b>Add stops on the way, or load a route file and see if your battery covers it.</li>
+    <li><b>Charge helper <i class="new">New</i></b>How long to full and what it costs, with a reminder to plug in.</li>
+    <li><b>Ride planner</b>Your range for a later ride, using the forecast temperature and wind.</li>
+  </ul>
+  <h3 class="pgroup">🛟 Ride safer</h3>
+  <ul class="plusfeat">
+    <li><b>Live ride alerts</b>Spoken low-battery and “turn back now” warnings while you ride.</li>
+    <li><b>Rain alerts <i class="new">New</i></b>A heads-up before rain arrives, so you finish your ride dry.</li>
+    <li><b>Charging spots</b>Every charger on the map, with the ones for e-bikes and scooters in green.</li>
+  </ul>
+  <h3 class="pgroup">📊 Know your riding</h3>
+  <ul class="plusfeat">
+    <li><b>Monthly ride report <i class="new">New</i></b>Charts of your miles, your best days and what you’ve saved.</li>
+    <li><b>Ride history and GPX export</b>Every ride saved, ready for Strava and other apps.</li>
+    <li><b>Battery health</b>See how much capacity your battery has lost over time.</li>
+    <li><b>Garage, saved places and commute check</b>All your rides, home and work, and how long your commute lasts on a charge.</li>
+  </ul>
+  <h3 class="pgroup">⭐ Stand out</h3>
+  <ul class="plusfeat">
+    <li><b>Community</b>Post your rides, and like and comment on everyone else’s.</li>
+    <li><b>Double XP <i class="new">New</i></b>Level up twice as fast on every mile and challenge.</li>
+    <li><b>Plus looks <i class="new">New</i></b>A glowing ⚡ ring on your avatar, exclusive colours and avatars, and the Founding Rider badge if you join during the beta.</li>
+  </ul>
+  <h3 class="pgroup">Free vs Plus</h3>
+  <table class="pcompare">
+    <thead><tr><th></th><th>Free</th><th>Plus</th></tr></thead>
+    <tbody>
+      <tr><td>Range halo, hills and weather</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Routes and spoken directions</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Ride mode, stats and badges</td><td>✓</td><td>✓ with 2× XP</td></tr>
+      <tr><td>Community feed</td><td>Look</td><td>Post, like, comment</td></tr>
+      <tr><td>Range coach, rain and battery alerts</td><td>–</td><td>✓</td></tr>
+      <tr><td>Battery-saver, multi-stop and GPX routes</td><td>–</td><td>✓</td></tr>
+      <tr><td>My Real Range, ride history, reports</td><td>–</td><td>✓</td></tr>
+      <tr><td>Charging spots and charge helper</td><td>–</td><td>✓</td></tr>
+    </tbody>
+  </table>
+  <button type="button" id="plusGo2" class="primary big">Start free beta</button>
   <button type="button" id="plusOff" class="link" hidden>Turn Plus off on this device</button>
 </dialog>
 
@@ -333,6 +368,18 @@
   <p class="hint">Messages go to the VoltYonder developer. See the <a href="privacy.html" target="_blank">Privacy Policy</a>.</p>
 </dialog>
 
+<dialog id="chargeDlg" aria-labelledby="chargeTitle">
+  <div class="dhead"><h2 id="chargeTitle">🔌 Charge helper</h2><button type="button" class="icon" data-close aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="grid">
+    <label>Charger amps<input id="chAmps" type="number" min="0.5" max="20" step="0.5" inputmode="decimal"></label>
+    <label>Charge to (%)<input id="chTo" type="number" min="50" max="100" step="5" inputmode="numeric"></label>
+    <label>Power price ($ per kWh)<input id="chPrice" type="number" min="0" max="2" step="0.01" inputmode="decimal"></label>
+  </div>
+  <div id="chargeOut"></div>
+  <p class="hint">The amps are printed on your charger (often 2 A for scooters, 2–4 A for e-bikes). Times are estimates.</p>
+</dialog>
+
 <dialog id="statsDlg" aria-labelledby="statsTitle">
   <div class="dhead"><h2 id="statsTitle">Your riding</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
@@ -360,6 +407,7 @@
 <div id="alertBar" role="alert" hidden></div>
 <div id="navBar" role="status" aria-live="polite" hidden></div>
 <div id="rideMode" class="ridemode" role="dialog" aria-label="Ride mode" hidden></div>
+<input id="gpxIn" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="js/profile.js"></script>
@@ -373,5 +421,6 @@
 <script src="js/fun.js"></script>
 <script src="js/play.js"></script>
 <script src="js/community.js"></script>
+<script src="js/perks.js"></script>
 </body>
 </html>

@@ -34,6 +34,14 @@ Plus features live in `js/plus.js` and run entirely on the rider's device (saved
 - **Garage:** every vehicle you pick is kept; switch in one tap.
 - **Ride planner:** your range at a chosen time in the next 7 days, using the hourly forecast.
 - **Ride history and GPX export, battery health** (from 6 rides over 3 weeks).
+- **Range coach** (`js/perks.js`): in Ride mode, compares the battery you'll arrive with in your current speed mode against Eco and says when switching makes the difference; spoken when it matters.
+- **Rain alerts:** checks the MET Norway forecast every 10 minutes and warns (and speaks during a ride) before rain or snow in the next 3 hours.
+- **Charge helper and reminders:** charger amps, target % and power price give time to full, ready-at time and cost; after a ride that leaves 35% or less, a reminder to plug in.
+- **Monthly ride report** (in Stats): miles per week for 8 weeks, riding days, hours, best day, busiest weekday and savings.
+- **Multi-stop trips and GPX routes:** up to 3 stops on the way (*＋ Add a stop*), or load a .gpx file and the route follows up to 9 of its points.
+- **Plus status:** double XP on miles and challenges, a glowing ⚡ ring and Plus tag, 8 Plus-only avatars and 6 colours, and the ⭐ Founding Rider badge for everyone who turns Plus on during the beta (kept forever).
+
+Free riders see a 🔒 peek at the right moment (coach in Ride mode, blurred report, stops on a trip, rain or low battery), each linking to the Plus screen. The Plus screen shows a yearly (best value, savings worked out from the prices) and monthly plan, grouped perks with *New* tags and a Free vs Plus table. Set `CFG.plus.checkoutUrlYearly` for a separate yearly checkout link.
 
 **Payments are not switched on yet.** `CFG.plus` in `js/app.js` is in `mode: 'beta'`, so the Upgrade screen lets anyone turn Plus on for free. To charge for it:
 

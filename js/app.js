@@ -27,7 +27,7 @@
     ],
     // VoltYonder Plus. mode 'beta' = free to switch on; 'paid' = the Upgrade button opens checkoutUrl
     // (a Stripe Payment Link or Lemon Squeezy checkout) and unlocking needs a license check (see README).
-    plus: { mode: 'beta', monthly: '$4.99', yearly: '$34.99', checkoutUrl: '' },
+    plus: { mode: 'beta', monthly: '$4.99', yearly: '$34.99', checkoutUrl: '', checkoutUrlYearly: '' },
     // Community (public ride posts): the Cloudflare Worker in community/ (a local copy while testing on this PC).
     community: location.hostname === 'localhost' ? 'http://localhost:8787' : 'https://voltyonder-community.voltyonder-community.workers.dev',
     turnstileKey: '0x4AAAAAAG3GdzlFMxabfWzi', // Cloudflare Turnstile site key: the bot check when posting
@@ -794,6 +794,7 @@
   let trip = null, tripTok = 0;
 
   async function planRoute(dest) {
+    for (const fn of hooks.dest || []) { try { dest = fn(dest) || dest; } catch (e) { console.warn('VoltYonder hook dest', e); } }
     const o = origin();
     if (!vehicle()) return openSetup('type');
     if (!o) { toast('First let VoltYonder find you, or tap the map to set your start.'); return; }
@@ -953,7 +954,7 @@
     }
     p = p || prof();
     const r = trip.r, v = vehicle();
-    let cls = 'ok', big = `${trip.dest.via ? 'Back with' : 'Arrive with'} ${pct(r.arrivePct)}`;
+    let cls = 'ok', big = `${trip.dest.loop ? 'Back with' : 'Arrive with'} ${pct(r.arrivePct)}`;
     if (r.deadIdx > 0) {
       cls = 'bad';
       big = `Runs out after ${mi(trip.pts[r.deadIdx].d)} of ${mi(r.distM)} mi`;
@@ -965,7 +966,7 @@
       lines.push(['bad', `This trip needs about ${pct(r.outWh / p.whPerPct)} of your battery and you have ${pct(S.battery)}. Charge first, or pick somewhere closer.`]);
     } else {
       if (r.arrivePct < S.reserve) lines.push(['warn', `That’s below the ${S.reserve}% you like to keep in reserve.`]);
-      if (trip.dest.via) {
+      if (trip.dest.loop) {
         lines.push(['', 'This loop ends back where it starts.']);
       } else if (r.homePct >= 0) {
         lines.push([r.homePct < S.reserve ? 'warn' : '', `Ride back the same way and you’d get home with ${pct(r.homePct)}.`]);
@@ -1002,6 +1003,7 @@
       `<ul class="tstats"><li><b>${mi(r.distM)} mi</b></li><li><b>${hm(r.minutes)}</b></li><li>up <b>${ft(r.climb)} ft</b></li><li>down <b>${ft(r.drop)} ft</b></li><li>uses <b>${pct(r.outWh / p.whPerPct)}</b></li></ul>` +
       lines.map(([c, t]) => `<p class="tline ${c}">${esc(t)}</p>`).join('') +
       choices +
+      '<div id="tripx"></div>' +
       '<div id="dirs"></div>' +
       '<p id="live" class="tline live" hidden></p>' +
       '<svg id="profile" role="img" aria-label="Elevation and battery along the route"></svg>' +

@@ -82,7 +82,7 @@
     if (t.line === tripRef) return steps;
     tripRef = t.line;
     const total = t.lineCum[t.lineCum.length - 1];
-    steps = [...t.steps.map(s => ({ ...s })), { d: total, arrive: true, loop: !!t.dest?.via, name: t.dest?.name || '', angle: 0 }];
+    steps = [...t.steps.map(s => ({ ...s })), { d: total, arrive: true, loop: !!t.dest?.loop, name: t.dest?.name || '', angle: 0 }];
     names = null;
     return steps;
   }
@@ -250,7 +250,7 @@
     const lang = L(), text = instruction(next, prev);
     const said = after && !next.arrive && after.d - next.d < 60 ? fill(lang.th, { a: text, b: lower(instruction(after, next.name || prev)) }) : text;
     if (next.arrive && dist < 25) {
-      const done = t.dest?.via ? lang.lc : fill(lang.ad, { n: next.name });
+      const done = t.dest?.loop ? lang.lc : fill(lang.ad, { n: next.name });
       speak(done);
       V.toast(done);
       V.emit('arrived', t);
