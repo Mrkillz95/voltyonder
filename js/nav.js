@@ -8,32 +8,72 @@
   let nav = null;          // set while directions are on
   let tripRef = null, steps = [], names = null, listOpen = false;
 
-  const VERB = {
-    2: 'Turn left', 3: 'Bear left', 4: 'Turn sharp left', 5: 'Turn right', 6: 'Bear right', 7: 'Turn sharp right',
-    8: 'Keep left', 9: 'Keep right', 10: 'Make a U-turn', 11: 'Make a U-turn', 12: 'Make a U-turn',
-    17: 'Take the exit on the left', 18: 'Take the exit on the right',
+  // ---------- language, voice and units (Settings > Directions voice)
+  const LANGS = window.VY_NAVLANG || {};
+  const CMD = { 2: 0, 5: 1, 3: 2, 6: 3, 4: 4, 7: 5, 8: 6, 9: 7, 10: 8, 11: 8, 12: 8, 17: 9, 18: 10 }; // route hint -> phrase
+  // Device voices are tagged like "en-GB", "es_MX" or "yue-HK"; the tags that belong to each language.
+  const VOICE_PREFIX = { nb: ['nb', 'no', 'nn'], fil: ['fil', 'tl'], he: ['he', 'iw'], id: ['id', 'in'],
+    zh: ['zh-CN', 'zh-SG', 'cmn', 'zh-Hans', 'zh'], 'zh-TW': ['zh-TW', 'zh-Hant'], 'zh-HK': ['zh-HK', 'zh-MO', 'yue'] };
+  const tagOf = v => (v.lang || '').replace(/_/g, '-');
+  const matches = (code, tag) => (VOICE_PREFIX[code] || [code]).some(p => {
+    const a = tag.toLowerCase(), b = p.toLowerCase();
+    return a === b || (a.startsWith(b + '-') && !(code === 'zh' && /^zh-(tw|hk|mo|hant)/.test(a)));
+  });
+  function defaultCode() { // the phone's own language, if we have it
+    for (const l of navigator.languages || [navigator.language || 'en']) {
+      const tag = String(l).replace(/_/g, '-');
+      if (/^(zh-(HK|MO)|yue)/i.test(tag)) return 'zh-HK';
+      if (/^zh-(TW|Hant)/i.test(tag)) return 'zh-TW';
+      const c = Object.keys(LANGS).find(k => matches(k, tag));
+      if (c) return c;
+    }
+    return 'en';
+  }
+  const prefs = () => (V.S.voice ||= { lang: defaultCode(), uri: '', units: 'auto' });
+  const L = () => LANGS[prefs().lang] || LANGS.en;
+  let voices = [];
+  const loadVoices = () => { try { voices = speechSynthesis.getVoices() || []; } catch { voices = []; } };
+  const voicesFor = code => voices.filter(v => matches(code, tagOf(v)));
+  function chosenVoice() {
+    const p = prefs(), list = voicesFor(p.lang);
+    return list.find(v => v.voiceURI === p.uri) || list.find(v => v.default) || list.find(v => v.localService) || list[0] || null;
+  }
+  // Miles and feet for English and US voices unless chosen otherwise; metres and kilometres elsewhere.
+  const imperial = () => {
+    const u = prefs().units;
+    if (u !== 'auto') return u === 'mi';
+    const v = chosenVoice();
+    return prefs().lang === 'en' || /-US$/i.test(v ? tagOf(v) : '');
   };
-  const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+  const fill = (tpl, vars) => String(tpl).replace(/\{(\w)\}/g, (_, k) => vars[k] ?? '');
+  const num = (x, d = 0) => { try { return new Intl.NumberFormat(prefs().lang, { maximumFractionDigits: d }).format(x); } catch { return String(x); } };
+  const lower = t => t.charAt(0).toLocaleLowerCase(prefs().lang === 'tr' ? 'tr' : undefined) + t.slice(1);
+
   const arrow = angle => `<svg class="turn" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${Math.round(angle || 0)}deg)"><path d="M12 3l7 8h-4.5v10h-5V11H5z"/></svg>`;
   const FLAG = '<svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11l-2 4 2 4H8v9z"/></svg>';
 
-  function instruction(st, prevName) {
-    if (st.arrive) return `Arrive at ${st.name}`;
-    let t = st.cmd === 14 || st.cmd === 15
-      ? `At the roundabout, take the ${ORD[(st.exit || 1) - 1] || st.exit + 'th'} exit`
-      : VERB[st.cmd] || 'Continue';
-    // (roundabout exits past the eighth are spoken as a number)
-    if (st.name && st.name !== prevName) t += ` onto ${st.name}`;
-    return t;
+  function instruction(st, prevName, lang = L()) {
+    if (st.arrive) return fill(lang.ar, { n: st.loop ? lang.le : st.name });
+    const t = st.cmd === 14 || st.cmd === 15
+      ? fill(lang.rb, { o: lang.o[(st.exit || 1) - 1] || num(st.exit) })
+      : lang.t[CMD[st.cmd]] || '';
+    return st.name && st.name !== prevName ? fill(lang.on, { t, n: st.name }) : t;
   }
-  const lower = t => t.charAt(0).toLowerCase() + t.slice(1);
-  const shortDist = m => m < 160 ? `${Math.max(50, Math.round(m / 0.3048 / 50) * 50)} ft` : `${(m / M.MI).toFixed(m < 16000 ? 1 : 0)} mi`;
-  const spokenDist = m => {
-    const f = m / 0.3048;
-    if (f < 1000) return `${Math.max(50, Math.round(f / 50) * 50)} feet`;
-    const x = m / M.MI;
-    return x < 0.35 ? 'a quarter mile' : x < 0.65 ? 'half a mile' : `${x < 10 ? x.toFixed(1) : Math.round(x)} miles`;
-  };
+  const shortDist = m => imperial()
+    ? (m < 160 ? `${Math.max(50, Math.round(m / 0.3048 / 50) * 50)} ft` : `${(m / M.MI).toFixed(m < 16000 ? 1 : 0)} mi`)
+    : (m < 1000 ? `${Math.max(10, Math.round(m / (m < 200 ? 10 : 50)) * (m < 200 ? 10 : 50))} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
+  function spokenDist(m, lang = L()) {
+    if (imperial()) {
+      const f = m / 0.3048;
+      if (f < 1000) return fill(lang.ft, { n: num(Math.max(50, Math.round(f / 50) * 50)) });
+      const x = m / M.MI;
+      if (lang === LANGS.en && x < 0.35) return 'a quarter mile';
+      if (lang === LANGS.en && x < 0.65) return 'half a mile';
+      return fill(lang.mi, { n: num(x < 10 ? Math.round(x * 10) / 10 : Math.round(x), 1) });
+    }
+    if (m < 1000) { const r = m < 200 ? 10 : 50; return fill(lang.m, { n: num(Math.max(10, Math.round(m / r) * r)) }); }
+    return fill(lang.km, { n: num(m < 10000 ? Math.round(m / 100) / 10 : Math.round(m / 1000), 1) });
+  }
 
   // ---------- the steps of the current trip (with the arrival added), and their street names
   function stepsFor(t) {
@@ -41,7 +81,7 @@
     if (t.line === tripRef) return steps;
     tripRef = t.line;
     const total = t.lineCum[t.lineCum.length - 1];
-    steps = [...t.steps.map(s => ({ ...s })), { d: total, arrive: true, name: t.dest?.via ? 'the end of the loop' : t.dest?.name || 'your destination', angle: 0 }];
+    steps = [...t.steps.map(s => ({ ...s })), { d: total, arrive: true, loop: !!t.dest?.via, name: t.dest?.name || '', angle: 0 }];
     names = null;
     return steps;
   }
@@ -87,7 +127,7 @@
       const text = instruction(s, prev);
       prev = s.name || prev;
       const then = st[k + 1] ? `<small>then ${shortDist(st[k + 1].d - s.d)}</small>` : '';
-      return `<li>${s.arrive ? FLAG : arrow(s.angle)}<span>${esc(text)}${then}</span><small class="at">${shortDist(s.d)}</small></li>`;
+      return `<li>${s.arrive ? FLAG : arrow(s.angle)}<span dir="auto">${esc(text)}${then}</span><small class="at">${shortDist(s.d)}</small></li>`;
     }).join('');
     const turns = st.length - 1;
     box.innerHTML =
@@ -104,15 +144,23 @@
   });
 
   // ---------- following the route
+  // Say something in the chosen language and voice (also used by the voice picker's samples).
+  function speakNow(text) {
+    if (!('speechSynthesis' in window)) return false;
+    const u = new SpeechSynthesisUtterance(text), v = chosenVoice();
+    if (v) u.voice = v;
+    u.lang = v ? v.lang : prefs().lang;
+    u.rate = 1.02;
+    speechSynthesis.speak(u);
+    return true;
+  }
   function speak(text) {
     paintBar();
     if (!nav || nav.muted || !('speechSynthesis' in window)) return;
     try {
       // Let a line finish before the next one; only drop a backlog (more than one waiting).
       if (speechSynthesis.pending && speechSynthesis.speaking) speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = 1.02;
-      speechSynthesis.speak(u);
+      speakNow(text);
     } catch { /* no voice on this device */ }
   }
   async function keepAwake() {
@@ -131,7 +179,7 @@
     if (!V.wide.matches) V.setSheet('hide');
     map.setView(LL(g), Math.max(map.getZoom(), 17));
     // Speaking from the tap itself lets phones (iPhone especially) allow the voice afterwards.
-    speak('Starting directions.');
+    speak(L().st);
     onFix(g);
     renderDirs();
   }
@@ -183,7 +231,7 @@
       if (++nav.off >= 3 && Date.now() - nav.rerouteAt > 20000) {
         nav.rerouteAt = Date.now();
         nav.off = 0;
-        speak('Off route. Finding a new route.');
+        speak(L().of);
         V.planRoute(t.dest);
       }
       paintBar(s);
@@ -198,21 +246,22 @@
     const speed = Math.max(3, g.speed || 5);
     const nearM = Math.max(25, speed * 5), farM = Math.max(150, speed * 20);
     const prev = k > 0 ? st[k - 1].name || '' : '';
-    const text = instruction(next, prev);
-    const then = after && !next.arrive && after.d - next.d < 60 ? `, then ${lower(instruction(after, next.name || prev))}` : '';
+    const lang = L(), text = instruction(next, prev);
+    const said = after && !next.arrive && after.d - next.d < 60 ? fill(lang.th, { a: text, b: lower(instruction(after, next.name || prev)) }) : text;
     if (next.arrive && dist < 25) {
-      speak(t.dest?.via ? 'Loop complete. Nice ride!' : `You have arrived at ${next.name}.`);
-      V.toast(t.dest?.via ? 'Loop complete. Nice ride!' : `You’ve arrived at ${next.name}.`);
+      const done = t.dest?.via ? lang.lc : fill(lang.ad, { n: next.name });
+      speak(done);
+      V.toast(done);
       V.emit('arrived', t);
       stopNav();
       return;
     }
     if (dist <= nearM && !nav.said.has(k + 'now')) {
       nav.said.add(k + 'now'); nav.said.add(k + 'far');
-      speak(text + then);
+      speak(said);
     } else if (dist <= farM && dist > nearM * 1.6 && !nav.said.has(k + 'far')) {
       nav.said.add(k + 'far');
-      speak(`In ${spokenDist(dist)}, ${lower(text)}${then}`);
+      speak(fill(lang.in, { d: spokenDist(dist), t: lower(said) }));
     }
     paintBar(s);
   }
@@ -228,7 +277,7 @@
     const next = st[k], prev = k > 0 ? st[k - 1].name || '' : '';
     const offNow = nav.off > 0;
     bar.innerHTML = `${next.arrive ? FLAG : arrow(next.angle)}` +
-      `<div><b>${offNow ? 'Off route' : shortDist(next.d - s)}</b><span>${esc(offNow ? 'Head back to the route, or wait for a new one' : instruction(next, prev))}</span></div>` +
+      `<div><b>${offNow ? '⚠' : shortDist(next.d - s)}</b><span dir="auto">${esc(offNow ? L().of : instruction(next, prev))}</span></div>` +
       `<button type="button" data-act="nav-mute" aria-label="${nav.muted ? 'Turn voice on' : 'Mute voice'}">${nav.muted ? '🔇' : '🔊'}</button>` +
       '<button type="button" data-act="nav-stop" aria-label="Stop directions">✕</button>';
     bar.hidden = false;
@@ -247,5 +296,69 @@
     }
   });
 
-  V.nav = { start: startNav, stop: stopNav, active: () => !!nav, steps: () => stepsFor(V.trip()), instruction };
+  // ---------- the voice picker in Settings: tap a voice to hear it, or let it surprise you
+  const sample = lang => fill(lang.in, { d: spokenDist(95, lang), t: lower(fill(lang.on, { t: lang.t[0], n: lang.sample })) });
+  let regionNames = null;
+  try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch { /* older browser */ }
+  const accentOf = v => {
+    const region = tagOf(v).split('-').find((x, i) => i > 0 && /^[A-Z]{2}$/i.test(x));
+    let where = region ? (regionNames?.of(region.toUpperCase()) || region.toUpperCase()) : '';
+    if (/^yue/i.test(tagOf(v))) where = (where ? where + ', ' : '') + 'Cantonese';
+    return where;
+  };
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  function renderVoicePrefs() {
+    const box = $('#voicePrefs');
+    if (!box) return;
+    loadVoices();
+    const p = prefs(), codes = Object.keys(LANGS).sort((a, b) => LANGS[a].n.localeCompare(LANGS[b].n));
+    const ours = voices.filter(v => codes.some(c => matches(c, tagOf(v))));
+    const accents = new Set(ours.map(tagOf)).size, langsWith = codes.filter(c => voicesFor(c).length).length;
+    const list = voicesFor(p.lang), cur = chosenVoice();
+    box.innerHTML =
+      '<h3 class="sub">Directions voice</h3>' +
+      `<p class="hint">${ours.length ? `This device has <b>${plural(ours.length, 'voice')}</b> in <b>${plural(langsWith, 'language')}</b> and <b>${plural(accents, 'accent')}</b>. Tap one to hear it.` : 'This device has no voices for spoken directions yet; you can add some in its settings.'}</p>` +
+      '<div class="grid">' +
+      `<label>Language<select id="navLang">${codes.map(c => `<option value="${c}"${c === p.lang ? ' selected' : ''}>${esc(LANGS[c].n)}${voicesFor(c).length ? ` (${voicesFor(c).length})` : ' (no voice here)'}</option>`).join('')}</select></label>` +
+      `<label>Distances<select id="navUnits"><option value="auto">Automatic</option><option value="mi">Miles and feet</option><option value="km">Kilometres and metres</option></select></label>` +
+      '</div>' +
+      (list.length
+        ? `<div class="voicelist" role="radiogroup" aria-label="Voice and accent">${list.map(v => `<button type="button" role="radio" aria-checked="${v === cur}" data-voice="${esc(v.voiceURI)}"><b>${esc(accentOf(v) || LANGS[p.lang].n)}</b><small>${esc(v.name)}</small></button>`).join('')}</div>`
+        : `<p class="hint warn">No ${esc(LANGS[p.lang].n)} voice on this device. Directions will be shown in ${esc(LANGS[p.lang].n)} but spoken by the default voice. To add one: iPhone, Settings → Accessibility → Spoken Content → Voices; Android, Settings → Text-to-speech.</p>`) +
+      '<div class="btnrow"><button type="button" data-act="voice-test">▶ Hear a sample</button><button type="button" data-act="voice-random">🎲 Surprise me</button></div>';
+    $('#navUnits').value = p.units || 'auto';
+  }
+  function pickVoice(code, uri, play = true) {
+    const p = prefs();
+    p.lang = code; p.uri = uri || '';
+    V.save();
+    renderVoicePrefs();
+    renderDirs(); paintBar();
+    if (play) { try { speechSynthesis.cancel(); } catch { /* none */ } speakNow(sample(L())); }
+  }
+  document.addEventListener('change', e => {
+    if (e.target.id === 'navLang') pickVoice(e.target.value, '', true);
+    else if (e.target.id === 'navUnits') { prefs().units = e.target.value; V.save(); renderDirs(); paintBar(); }
+  });
+  document.addEventListener('click', e => {
+    const v = e.target.closest('[data-voice]');
+    if (v) { pickVoice(prefs().lang, v.dataset.voice, true); return; }
+    const a = e.target.closest('[data-act="voice-test"], [data-act="voice-random"]')?.dataset.act;
+    if (a === 'voice-test') { try { speechSynthesis.cancel(); } catch { /* none */ } if (!speakNow(sample(L()))) V.toast('This browser can’t speak.'); }
+    else if (a === 'voice-random') {
+      loadVoices();
+      const pool = voices.map(x => ({ x, c: Object.keys(LANGS).find(c => matches(c, tagOf(x))) })).filter(o => o.c);
+      if (!pool.length) { V.toast('No voices on this device yet.'); return; }
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      pickVoice(pick.c, pick.x.voiceURI, true);
+      V.toast(`${LANGS[pick.c].n}${accentOf(pick.x) ? ' · ' + accentOf(pick.x) : ''} · ${pick.x.name}`);
+    }
+  });
+  $('#setBtn')?.addEventListener('click', () => setTimeout(renderVoicePrefs, 0));
+  if ('speechSynthesis' in window) {
+    loadVoices();
+    speechSynthesis.addEventListener?.('voiceschanged', () => { loadVoices(); if ($('#settings')?.open) renderVoicePrefs(); });
+  }
+
+  V.nav = { start: startNav, stop: stopNav, active: () => !!nav, steps: () => stepsFor(V.trip()), instruction, sample, voices: () => voices, langs: LANGS, prefs };
 })();
