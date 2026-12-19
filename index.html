@@ -55,6 +55,7 @@
 </header>
 
 <main id="mapWrap">
+  <button type="button" id="liveCount" class="livecount" hidden aria-label="Riders on VoltYonder"><i class="dot"></i><span><b id="lcOnline">0</b> online now</span><span class="sep">·</span><span><b id="lcRiders">0</b> riders</span></button>
   <div id="map" aria-label="Map"></div>
   <div class="mapbtns">
     <button type="button" id="exploreBtn" class="fab" aria-label="Explore: drag a pin to see if you can make it"><span aria-hidden="true">🎯</span></button>
@@ -134,6 +135,7 @@
       <li><span class="fi">☀</span><div><b>Today's ride score and ride ideas</b><small>How good riding is today, the best hour to go, and loop rides that fit your battery.</small></div></li>
       <li><span class="fi">🏅</span><div><b>Stats and badges</b><small>Miles ridden, money and CO₂ saved versus driving, streaks and badges to earn.</small></div></li>
     </ul>
+    <p id="welcomeCount" class="joincount" hidden></p>
     <button type="button" id="welcomeGo" class="primary big">Get started</button>
     <p class="hint center">Free. No account. Everything stays on your phone.</p>
   </section>

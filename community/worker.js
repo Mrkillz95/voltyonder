@@ -83,9 +83,27 @@ async function report(env, kind, target, author, reason) {
   return json({ ok: true });
 }
 
+async function counts(env) {
+  const total = await env.DB.prepare("SELECT value FROM stats WHERE key = 'visitors'").first();
+  const online = await env.DB.prepare('SELECT COUNT(*) AS n FROM visitors WHERE last > ?').bind(now() - 5 * 60000).first();
+  return { riders: total?.value || 0, online: online?.n || 0 };
+}
+
 async function api(req, env, url) {
   const path = url.pathname, method = req.method;
   let m;
+
+  // ----- visitor count: each device says hello when the app opens (and every few minutes while open)
+  if (path === '/api/hello' && method === 'POST') {
+    const b = await body(req), id = String(b.id || '');
+    if (!/^[a-f0-9]{32}$/.test(id)) return bad('Bad id');
+    const t = now(), key = (await sha('vy-visitor:' + id)).slice(0, 32);
+    const ins = await env.DB.prepare('INSERT OR IGNORE INTO visitors (id, first, last) VALUES (?, ?, ?)').bind(key, t, t).run();
+    if (ins.meta.changes) await env.DB.prepare("UPDATE stats SET value = value + 1 WHERE key = 'visitors'").run();
+    else await env.DB.prepare('UPDATE visitors SET last = ? WHERE id = ? AND last < ?').bind(t, key, t - 60000).run();
+    return json(await counts(env));
+  }
+  if (path === '/api/count' && method === 'GET') return json(await counts(env), 200, { 'cache-control': 'public, max-age=10' });
 
   // ----- the feed
   if (path === '/api/posts' && method === 'GET') {

@@ -51,3 +51,17 @@ CREATE TABLE IF NOT EXISTS reports (
   created INTEGER NOT NULL,
   PRIMARY KEY (kind, target, author)
 );
+
+-- Visitor count: one row per device (a random ID made on the device, nothing personal), plus a running
+-- total so the count never has to scan the table.
+CREATE TABLE IF NOT EXISTS visitors (
+  id TEXT PRIMARY KEY,
+  first INTEGER NOT NULL,
+  last INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS visitors_last ON visitors (last);
+CREATE TABLE IF NOT EXISTS stats (
+  key TEXT PRIMARY KEY,
+  value INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO stats (key, value) VALUES ('visitors', 0);

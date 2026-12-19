@@ -257,5 +257,55 @@
     if (p && t) { f.elements.t.value = ''; addComment(p, t); }
   });
 
-  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true) };
+  // ---------- live counter: everyone who has opened VoltYonder, and who's on it right now
+  // Each device makes a random ID (nothing personal) so it's only counted once.
+  const VKEY = 'voltyonder.visitor';
+  let vid = localStorage.getItem(VKEY);
+  if (!/^[a-f0-9]{32}$/.test(vid || '')) {
+    vid = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem(VKEY, vid); } catch { /* storage full */ }
+  }
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  function roll(el, to) {
+    const from = parseInt(el.textContent.replace(/\D/g, ''), 10) || 0;
+    cancelAnimationFrame(el._anim);
+    if (calm.matches || from === to || document.visibilityState !== 'visible') { el.textContent = to.toLocaleString(); return; }
+    const t0 = performance.now(), dur = Math.min(1600, 500 + Math.abs(to - from) * 40);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - (1 - k) ** 3;
+      el.textContent = Math.round(from + (to - from) * e).toLocaleString();
+      if (k < 1) el._anim = requestAnimationFrame(step);
+    };
+    el._anim = requestAnimationFrame(step);
+  }
+  let last = null;
+  function paintCount(c) {
+    if (!c || !Number.isFinite(c.riders)) return;
+    const pill = $('#liveCount');
+    pill.hidden = false;
+    roll($('#lcOnline'), Math.max(1, c.online));
+    roll($('#lcRiders'), c.riders);
+    if (last && (c.riders > last.riders || c.online > last.online)) { // someone new: a little pop
+      pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump');
+    }
+    last = c;
+    const w = $('#welcomeCount');
+    if (w && c.riders > 1) { w.hidden = false; w.innerHTML = `Join <b>${c.riders.toLocaleString()}</b> riders already using VoltYonder`; }
+  }
+  async function hello() {
+    try {
+      const r = await fetch(API + '/api/hello', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: vid }) });
+      if (r.ok) paintCount(await r.json());
+    } catch { /* server not reachable: the counter just stays hidden */ }
+  }
+  async function refreshCount() {
+    try { const r = await fetch(API + '/api/count'); if (r.ok) paintCount(await r.json()); } catch { /* offline */ }
+  }
+  hello();
+  setInterval(() => { if (document.visibilityState === 'visible') refreshCount(); }, 20000); // live: every 20 s
+  setInterval(() => { if (document.visibilityState === 'visible') hello(); }, 120000);       // still here
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hello(); });
+  $('#liveCount')?.addEventListener('click', () => V.toast(`${last?.riders?.toLocaleString() || 'All'} riders have opened VoltYonder, and ${last?.online || 'some'} ${last?.online === 1 ? 'is' : 'are'} on it right now. Each phone counts once.`));
+
+  V.community = { open: openCommunity, post: openPost, reload: () => loadMore(true), counts: () => last };
 })();
