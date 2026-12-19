@@ -8,6 +8,7 @@ How far will your e-bike or e-scooter battery take you? VoltYonder uses your GPS
 - **Range halo.** A shape on the map showing how far you can ride one way (blue) and how far you can go and still get home (dashed). It bulges where it's downhill or downwind and shrinks toward hills and headwinds.
 - **Where to?** Search any place, or tap the map. You get a bike route, the climb, the battery you'll arrive with, whether you can get back, a warning for climbs too steep for your motor, and a battery-and-elevation chart.
 - **On the ride.** As your GPS moves along the route it updates "you'll arrive with ...". Set the battery slider to what your display shows.
+- **Spoken directions.** Every route has a turn-by-turn list with street names. Tap *Start directions* and VoltYonder speaks each turn ("In 500 feet, turn left onto 19th Street", then "Turn left onto 19th Street"), shows the next turn at the top of the map, follows you on the map, keeps the screen on, and finds a new route if you go off it. Turn hints come from BRouter (`timode=3`); street names from Photon's reverse lookup, fetched only when the list is opened or directions start (`js/nav.js`).
 - Speed modes for scooters (Eco, Normal, Sport); pedal assist for e-bikes (Low, Medium, High, Throttle); ride modes for pedal-free electric dirt bikes like Surron (Eco, Normal, Sport at 45%, 62% and 80% of top speed).
 - Settings: rider weight, cargo, reserve to keep, battery age, live weather on or off, and four map styles (street, hills, bike lanes, dark).
 
@@ -53,7 +54,7 @@ VoltYonder uses **only free services**, chosen so the app may charge for Plus: n
 | Hills map | OpenTopoMap | Yes (CC-BY-SA) | Credit; no mass downloads |
 | Hill data | AWS Terrain Tiles (USGS 3DEP, SRTM, Copernicus EU-DEM and others) | Yes (open data) | Credit the sources (see the app's "Where the numbers come from") |
 | Weather | MET Norway Locationforecast | Yes (CC BY 4.0) | "Data from MET Norway"; under 20 requests a second in total, otherwise a caching proxy is needed |
-| Place search | Photon by komoot | Yes, fair use | — |
+| Place search and street names for directions | Photon by komoot | Yes, fair use | One lookup per turn, only when directions are used |
 | Charging spots | Overpass by Private.coffee | Yes ("including commercial use") | Tell them before going over 10 requests a second |
 | Bike routes | BRouter public server (brouter.de), trekking profile | No published terms, so nothing forbids it; the owner could still limit heavy use | One request at a time; Plus alternatives are fetched after the main route |
 

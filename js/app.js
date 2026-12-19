@@ -12,7 +12,7 @@
       dark: { label: 'Dark map', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, cls: 'tiles-dark', attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
     },
     // Bike routes: BRouter's public server (free, no key). idx 0 is the best route, 1-3 are alternatives.
-    route: (a, b, idx = 0) => `https://brouter.de/brouter?lonlats=${a.lon.toFixed(6)},${a.lat.toFixed(6)}|${b.lon.toFixed(6)},${b.lat.toFixed(6)}&profile=trekking&alternativeidx=${idx}&format=geojson`,
+    route: (a, b, idx = 0) => `https://brouter.de/brouter?lonlats=${a.lon.toFixed(6)},${a.lat.toFixed(6)}|${b.lon.toFixed(6)},${b.lat.toFixed(6)}&profile=trekking&alternativeidx=${idx}&format=geojson&timode=3`,
     // Hill data: AWS Terrain Tiles, free open data (paid apps allowed, no daily limit). Each PNG tile
     // stores the height of every pixel in its colours.
     terrain: (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`,
@@ -26,6 +26,8 @@
     // VoltYonder Plus. mode 'beta' = free to switch on; 'paid' = the Upgrade button opens checkoutUrl
     // (a Stripe Payment Link or Lemon Squeezy checkout) and unlocking needs a license check (see README).
     plus: { mode: 'beta', monthly: '$4.99', yearly: '$34.99', checkoutUrl: '' },
+    // Street name at a spot (for spoken directions): Photon, streets only.
+    reverse: p => `https://photon.komoot.io/reverse?lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}&limit=1&lang=en&layer=street`,
     search: (q, near) => `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en${near ? `&lat=${near.lat.toFixed(3)}&lon=${near.lon.toFixed(3)}` : ''}`,
   };
 
@@ -58,6 +60,7 @@
         const err = new Error(`HTTP ${r.status}`);
         err.status = r.status;
         err.retryAfter = +r.headers.get('retry-after') || 0;
+        err.body = (await r.text().catch(() => '')).slice(0, 300);
         throw err;
       }
       return await r.json();
@@ -779,7 +782,8 @@
       try {
         return await getJSON(CFG.route(o, dest, idx), null, 30000);
       } catch (e) {
-        if (e.status === 400) throw Object.assign(e, { noRoute: true }); // no road or path near one end
+        // BRouter answers 400 both for "no road or path near that spot" and for "too busy, gave up".
+        if (e.status === 400 && /not mapped|no track found|datafile|not found/i.test(e.body || '')) throw Object.assign(e, { noRoute: true });
         if (idx) throw e;
         await sleep(1500);
         return getJSON(CFG.route(o, dest, idx), null, 30000);
@@ -800,7 +804,12 @@
         el = pts.map(() => 0); // hill data unavailable: still give the route, as if flat
         flat = true;
       }
-      return { line, lineCum, pts, el, flat, sig: `${coords.length}:${f.properties?.['track-length']}` };
+      // Turn-by-turn steps from the route server's hints: [point, command, roundabout exit, metres to next, angle].
+      // Going straight on (1), "off route" (13) and straight-line legs (16) aren't announced.
+      const steps = (f.properties?.voicehints || [])
+        .filter(h => h[0] > 0 && h[0] < line.length - 1 && ![1, 13, 16, 100].includes(h[1]))
+        .map(h => ({ i: h[0], d: lineCum[h[0]], cmd: h[1], exit: h[2], angle: h[4] }));
+      return { line, lineCum, pts, el, flat, steps, sig: `${coords.length}:${f.properties?.['track-length']}` };
     };
     try {
       const first = await toAlt(await fetchRoute(0));
@@ -899,7 +908,7 @@
 
   function renderTrip(p) {
     const box = $('#trip');
-    if (!trip) { box.hidden = true; box.innerHTML = ''; return; }
+    if (!trip) { box.hidden = true; box.innerHTML = ''; emit('trip', null); return; }
     box.hidden = false;
     const head = `<div class="thead"><h3>${esc(trip.dest.name)}<small>${esc(trip.dest.place || '')}</small></h3><button type="button" class="x" data-act="clear-trip" aria-label="Clear this trip">${X_ICON}</button></div>`;
     if (trip.loading) {
@@ -912,6 +921,7 @@
         : 'The route server isn’t answering right now. Try again in a moment.';
       box.innerHTML = head + `<p class="tline warn">${why}</p>` +
         '<div class="btnrow"><button type="button" data-act="retry-trip">Try again</button></div>';
+      emit('trip', trip);
       return;
     }
     p = p || prof();
@@ -963,11 +973,13 @@
       `<ul class="tstats"><li><b>${mi(r.distM)} mi</b></li><li><b>${hm(r.minutes)}</b></li><li>up <b>${ft(r.climb)} ft</b></li><li>down <b>${ft(r.drop)} ft</b></li><li>uses <b>${pct(r.outWh / p.whPerPct)}</b></li></ul>` +
       lines.map(([c, t]) => `<p class="tline ${c}">${esc(t)}</p>`).join('') +
       choices +
+      '<div id="dirs"></div>' +
       '<p id="live" class="tline live" hidden></p>' +
       '<svg id="profile" role="img" aria-label="Elevation and battery along the route"></svg>' +
       `<div class="legend"><span><i style="background:var(--accent)"></i>Battery left</span>${trip.flat ? '' : `<span><i style="background:var(--muted)"></i>Elevation ${ft(Math.min(...trip.el))}–${ft(Math.max(...trip.el))} ft</span>`}</div>`;
     drawChart(p);
     liveTrip();
+    emit('trip', trip);
   }
 
   function drawChart(p) {
@@ -1376,7 +1388,7 @@
     S, save, M, CFG, L, map, $, esc, mi, ft, pct, hm, clamp, LL, FT, MI, ICON, wide, iconFor, avatar,
     ringOrigin: () => ring && { ...ring.o, acc: ring.acc },
     vehicle, vname, calKey, plusOn, prof, origin, on, emit, getJSON, elevations, forecastAt, wxAt, smooth, resample,
-    update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH,
+    update, refreshRing, renderVehicle, paintBatt, planRoute, toast, status, openSetup, sheetH, setSheet,
     gps: () => gps, manualStart: () => manual, trip: () => trip, liveWx: () => wx,
     setPlanWx: w => { planWx = w; update(); },
     setVehicle: (id, custom) => {
