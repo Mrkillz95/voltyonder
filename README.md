@@ -61,7 +61,9 @@ Removed because their terms bar paid apps: Open-Meteo (hills and weather), CARTO
 
 ### Vehicle specs
 
-Each model in `data/vehicles.json` links its source (`src`): manufacturer pages, retailers, review sites, and ERideHero's product database (about a quarter of the list). Battery figures were spot-checked against their sources. About 30 early entries have no source and are labelled "typical figures" in the app. Facts like specs are generally free to use, but before selling VoltYonder, check ERideHero's terms for reusing its database, or re-source those entries from manufacturers.
+Each model in `data/vehicles.json` links its source (`src`): manufacturer pages and manuals, retailers and review sites. Battery figures were spot-checked against their sources. About 30 early entries have no source and are labelled "typical figures" in the app; figures a maker doesn't publish are estimated and marked (flag `e`).
+
+**Being replaced:** ERideHero's terms ban automated collection and commercial reuse of its data, so every model first taken from it is being re-checked against makers' own sites (183 done on 2026-12-18; 600 still to go, slowed by the makers' stores rate-limiting). Don't charge for VoltYonder until no `src` points at eridehero.com.
 
 To change or add vehicles, edit `data/vehicles.json`, then run `python tools/build_vehicles.py`. It rejects impossible numbers and regenerates `js/vehicles.js`. `data/aliases.json` keeps riders' saved choices working when a model is renamed.
 
