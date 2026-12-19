@@ -18,10 +18,11 @@
     terrain: (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`,
     // Weather: MET Norway (free, paid apps allowed, credit required). One call covers now and the next ~9 days.
     weather: p => `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}`,
-    // OpenStreetMap search (Overpass) servers run by Private.coffee: free, paid apps allowed. Tried in turn.
+    // OpenStreetMap search (Overpass) servers, tried in turn: Private.coffee (free, paid apps allowed),
+    // then mail.ru's public server (free, no published terms).
     overpass: [
       q => `https://overpass.private.coffee/api/interpreter?data=${encodeURIComponent(q)}`,
-      q => `https://overpass.kumi.systems/api/interpreter?data=${encodeURIComponent(q)}`,
+      q => `https://maps.mail.ru/osm/tools/overpass/api/interpreter?data=${encodeURIComponent(q)}`,
     ],
     // VoltYonder Plus. mode 'beta' = free to switch on; 'paid' = the Upgrade button opens checkoutUrl
     // (a Stripe Payment Link or Lemon Squeezy checkout) and unlocking needs a license check (see README).

@@ -453,14 +453,31 @@
   });
 
   // ---------- charging spots (OpenStreetMap, via Overpass)
+  // Every public charging station in view. Ones that suit e-bikes and scooters (marked for bikes,
+  // scooters or motorbikes, or with an ordinary wall socket) are green; car chargers are blue.
   const chargeLayer = L.layerGroup();
-  let chargingOn = false, chargeBox = null, chargeT = 0;
-  const chargeIcon = L.divIcon({ className: 'chargept', html: '<span>⚡</span>', iconSize: [24, 24] });
+  let chargingOn = false, chargeBox = null, chargeT = 0, chargeTok = 0, announce = false;
+  const pinIcon = cls => L.divIcon({ className: 'chargept ' + cls, html: '<span>⚡</span>', iconSize: [26, 26] });
+  const BIKE_PIN = pinIcon('bike'), CAR_PIN = pinIcon('car');
+  const HOUSEHOLD = ['schuko', 'typee', 'bs1363', 'nema_5_15', 'nema_5_20', 'cee_blue', 'as3112'];
+  const SOCKET_NAMES = { type2: 'Type 2', type2_combo: 'CCS', chademo: 'CHAdeMO', type1: 'J1772', type1_combo: 'CCS1', tesla_supercharger: 'Tesla', nacs: 'Tesla (NACS)', schuko: 'wall socket (Schuko)', typee: 'wall socket (Type E)', bs1363: 'wall socket (UK)', nema_5_15: 'wall outlet', nema_5_20: 'wall outlet', cee_blue: 'blue camping socket', as3112: 'wall socket' };
+  const forBikes = tg => /^(yes|designated)$/.test(tg.bicycle || '') || tg.scooter === 'yes' || tg.motorcycle === 'yes' || tg['e-bike'] === 'yes' || tg.small_electric_vehicle === 'yes'
+    || HOUSEHOLD.some(s => tg['socket:' + s] && tg['socket:' + s] !== 'no');
+
   function setCharging(onNow) {
     chargingOn = onNow;
     $('#chargeBtn').setAttribute('aria-pressed', String(onNow));
     $('#chargeBtn').classList.toggle('on', onNow);
-    if (onNow) { chargeLayer.addTo(map); loadCharging(); } else { chargeLayer.remove(); }
+    if (!onNow) { chargeLayer.remove(); return; }
+    chargeLayer.addTo(map);
+    announce = true;
+    // Too far out to search: zoom in around you (or the middle of the map) first.
+    if (map.getZoom() < 12) {
+      const o = V.origin();
+      map.setView(o ? V.LL(o) : map.getCenter(), 13);
+      return; // moving the map loads them
+    }
+    loadCharging();
   }
   $('#chargeBtn').addEventListener('click', () => {
     if (!plusOn()) { openPlus(); return; }
@@ -469,44 +486,76 @@
   map.on('moveend', () => {
     if (!chargingOn) return;
     clearTimeout(chargeT);
-    chargeT = setTimeout(loadCharging, 800);
+    chargeT = setTimeout(loadCharging, 700);
   });
+
   async function loadCharging() {
-    if (map.getZoom() < 11) { V.toast('Zoom in a little to see charging spots.'); return; }
+    if (map.getZoom() < 11) { if (announce) V.toast('Zoom in a little to see charging spots.'); return; }
     const b = map.getBounds();
     if (chargeBox && chargeBox.contains(b)) return;
-    const pad = b.pad(0.3);
+    const pad = b.pad(0.3), tok = ++chargeTok;
     const bb = [pad.getSouth(), pad.getWest(), pad.getNorth(), pad.getEast()].map(x => x.toFixed(4)).join(',');
-    // One light query for every charging station in view; the e-bike and scooter ones are
-    // picked out here, which is much less work for the busy free servers.
-    const q = `[out:json][timeout:25];node["amenity"="charging_station"](${bb});out body 800;`;
-    const fits = tg => /^(yes|designated)$/.test(tg.bicycle || '') || tg.scooter === 'yes' || tg.motorcycle === 'yes' || tg['e-bike'] === 'yes'
-      || ['schuko', 'typee', 'bs1363', 'nema_5_15', 'nema_5_20', 'cee_blue'].some(s => tg['socket:' + s]);
+    // Stations are mapped as points or as areas (car parks); "out center" gives one spot for each.
+    const q = `[out:json][timeout:25];nwr["amenity"="charging_station"](${bb});out center tags 800;`;
     V.status('Looking for charging spots…', 'busy');
     try {
+      // Each server gets up to 3 tries: the free ones often answer "busy" (429/504) for a moment.
       let r = null, lastErr = null;
-      for (const [i, url] of CFG.overpass.entries()) {
-        try { r = await V.getJSON(url(q), null, i === 0 ? 65000 : 30000); break; } catch (e) { lastErr = e; }
+      servers: for (const [i, url] of CFG.overpass.entries()) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (tok !== chargeTok) return;
+          try { r = await V.getJSON(url(q), null, i === 0 ? 20000 : 45000); break servers; }
+          catch (e) {
+            lastErr = e;
+            if (!(e.status >= 429)) break; // a broken server (bad answer) won't fix itself in seconds
+            await new Promise(res => setTimeout(res, 1500 * (attempt + 1)));
+          }
+        }
       }
       if (!r) throw lastErr;
-      r.elements = (r.elements || []).filter(n => fits(n.tags || {}));
+      if (tok !== chargeTok) return;
+      const spots = (r.elements || [])
+        .map(n => ({ lat: n.lat ?? n.center?.lat, lon: n.lon ?? n.center?.lon, tg: n.tags || {} }))
+        .filter(n => Number.isFinite(n.lat) && !/^(private|no)$/.test(n.tg.access || ''));
       chargeBox = pad;
       chargeLayer.clearLayers();
-      for (const n of r.elements || []) {
-        const t = n.tags || {};
-        const sockets = Object.keys(t).filter(k => k.startsWith('socket:') && !k.includes(':output')).map(k => k.slice(7).replace(/_/g, ' ')).join(', ');
-        const lines = [t.operator, t.opening_hours && `Open ${t.opening_hours}`, t.fee && `Fee: ${t.fee}`, sockets && `Sockets: ${sockets}`].filter(Boolean);
-        L.marker([n.lat, n.lon], { icon: chargeIcon, keyboard: false })
-          .bindPopup(`<div class="pop"><p><b>${esc(t.name || 'Charging spot')}</b></p>${lines.map(x => `<p>${esc(x)}</p>`).join('')}</div>`)
+      let bikes = 0;
+      for (const n of spots) {
+        const tg = n.tg, bike = forBikes(tg);
+        if (bike) bikes++;
+        const sockets = Object.keys(tg).filter(k => /^socket:[^:]+$/.test(k) && tg[k] !== 'no')
+          .map(k => { const s = k.slice(7); return `${SOCKET_NAMES[s] || s.replace(/_/g, ' ')}${/^\d+$/.test(tg[k]) ? ' ×' + tg[k] : ''}`; });
+        const lines = [
+          bike ? '✔ Good for e-bikes and scooters' : 'Car charger: bring your own charger only if it has a wall socket',
+          tg.operator || tg.network, tg.opening_hours && `Open ${tg.opening_hours}`,
+          tg.fee && `Fee: ${tg.fee}`, tg.access === 'customers' && 'For customers', sockets.length && `Plugs: ${sockets.join(', ')}`,
+        ].filter(Boolean);
+        const name = tg.name || (bike ? 'E-bike charging' : 'Charging station');
+        L.marker([n.lat, n.lon], { icon: bike ? BIKE_PIN : CAR_PIN, keyboard: false, title: name, zIndexOffset: bike ? 500 : 0 })
+          .bindPopup(`<div class="pop"><p><b>${esc(name)}</b></p>${lines.map(x => `<p>${esc(x)}</p>`).join('')}` +
+            `<div class="btns"><button type="button" class="primary" data-act="route-charge" data-lat="${n.lat}" data-lon="${n.lon}" data-name="${esc(name)}">Route here</button></div></div>`)
           .addTo(chargeLayer);
       }
-      if (!r.elements?.length) V.toast('No mapped e-bike or scooter chargers in view.');
       V.status();
-    } catch {
+      if (announce) {
+        announce = false;
+        V.toast(spots.length
+          ? `${spots.length} charging spot${spots.length === 1 ? '' : 's'} here${bikes ? `, ${bikes} good for e-bikes and scooters (green)` : '. All are car chargers (blue)'}.`
+          : 'No charging spots are mapped around here. Try moving or zooming out.');
+      }
+    } catch (err) {
+      console.warn('VoltYonder: charging spots failed', err);
+      if (tok !== chargeTok) return;
       V.status();
-      V.toast('The free charging map is busy. Try again in a minute.');
+      V.toast('The free charging map isn’t answering. Try again in a minute.');
     }
   }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act="route-charge"]');
+    if (!b) return;
+    map.closePopup();
+    V.planRoute({ lat: +b.dataset.lat, lon: +b.dataset.lon, name: b.dataset.name, place: 'Charging spot' });
+  });
 
   // ---------- the Plus panel
   function renderBox() {

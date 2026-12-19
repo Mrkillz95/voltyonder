@@ -19,7 +19,7 @@ Plus features live in `js/plus.js` and run entirely on the rider's device (saved
 - **My Real Range:** Start ride / End ride logs the GPS track; at the end the rider enters the battery % shown. VoltYonder compares what the ride really used with what the maths predicted for that exact route and hills, and after 2 rides over a mile it corrects every estimate for that vehicle (middle of the last 8 rides).
 - **Live ride alerts:** spoken and vibrating warnings at 30, 20 and 10% (estimated) and "turn back now" when the battery left is about what it takes to get home (or back to the start) plus the reserve. Works while the app is open; the screen is kept awake during a ride.
 - **Battery-saver routes:** asks the route server for up to 3 routes and picks the one that uses the least battery.
-- **Charging spots:** e-bike and scooter chargers from OpenStreetMap (Overpass), with backup servers.
+- **Charging spots:** every public charging station from OpenStreetMap: green for ones that suit e-bikes and scooters (marked for bikes/scooters, or with a wall socket), blue for car chargers. Each has its plugs, hours and fees, and a *Route here* button.
 - **Saved places and commute check:** tap the map to set Home or Work; shows how many days of commuting a full charge covers.
 - **Garage:** every vehicle you pick is kept; switch in one tap.
 - **Ride planner:** your range at a chosen time in the next 7 days, using the hourly forecast.
@@ -55,7 +55,7 @@ VoltYonder uses **only free services**, chosen so the app may charge for Plus: n
 | Hill data | AWS Terrain Tiles (USGS 3DEP, SRTM, Copernicus EU-DEM and others) | Yes (open data) | Credit the sources (see the app's "Where the numbers come from") |
 | Weather | MET Norway Locationforecast | Yes (CC BY 4.0) | "Data from MET Norway"; under 20 requests a second in total, otherwise a caching proxy is needed |
 | Place search and street names for directions | Photon by komoot | Yes, fair use | One lookup per turn, only when directions are used |
-| Charging spots | Overpass by Private.coffee | Yes ("including commercial use") | Tell them before going over 10 requests a second |
+| Charging spots | Overpass by Private.coffee, then mail.ru's public Overpass | Private.coffee: yes ("including commercial use"); mail.ru: no published terms | Private.coffee was down on 2026-12-19; mail.ru is slow and often briefly busy, so each server gets 3 tries |
 | Bike routes | BRouter public server (brouter.de), trekking profile | No published terms, so nothing forbids it; the owner could still limit heavy use | One request at a time; Plus alternatives are fetched after the main route |
 
 Removed because their terms bar paid apps: Open-Meteo (hills and weather), CARTO (dark map), CyclOSM (bike-lane map) and the FOSSGIS route and Overpass servers.

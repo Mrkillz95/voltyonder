@@ -434,6 +434,8 @@ details p { margin: 6px 0; }
 }
 .place span { background: #0b0d11; color: #fff; border: 2px solid #fff; }
 .chargept span { background: #ffd21f; color: #0b0d11; border: 2px solid #0b0d11; font-size: 12px; }
+.chargept.bike span { background: #16a34a; color: #fff; border-color: #fff; font-size: 13px; }
+.chargept.car span { background: #2563eb; color: #fff; border-color: #fff; }
 .plusprice { font-size: 17px; }
 .plusprice b { font: 700 22px/1 var(--title); color: var(--accent); }
 .plusfeat { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 8px; }
