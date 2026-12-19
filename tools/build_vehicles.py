@@ -22,10 +22,10 @@ OUT = ROOT / 'js' / 'vehicles.js'
 # Sane bounds; anything outside is rejected as a data error. Wide enough for kids' models
 # (tiny batteries) and hyper-scooters / off-road e-bikes (huge ones).
 LIMITS = {
-    'scooter': dict(volts=(12, 100), wh=(20, 6000), w=(80, 20000), mph=(5, 85), lb=(5, 220)),
-    'ebike': dict(volts=(12, 84), wh=(80, 4000), w=(50, 8000), mph=(5, 60), lb=(15, 210)),
+    'scooter': dict(volts=(12, 100), wh=(20, 6000), w=(80, 20000), mph=(5, 85), lb=(5, 1000)),
+    'ebike': dict(volts=(12, 84), wh=(80, 4000), w=(50, 8000), mph=(5, 60), lb=(15, 1000)),
     # Pedal-free electric dirt bikes (moto: true), listed with the e-bikes.
-    'moto': dict(volts=(12, 450), wh=(40, 9000), w=(100, 60000), mph=(8, 100), lb=(30, 360)),
+    'moto': dict(volts=(12, 450), wh=(40, 9000), w=(100, 60000), mph=(8, 100), lb=(30, 1000)),
 }
 
 

@@ -152,7 +152,7 @@
       <label>Battery amp-hours<input id="cAh" type="number" inputmode="decimal" min="1" max="100" step="any"></label>
       <label>Motor watts<input id="cW" type="number" inputmode="numeric" min="100" max="10000"></label>
       <label>Top speed (mph)<input id="cMph" type="number" inputmode="decimal" min="5" max="70" step="any"></label>
-      <label>Weight (lb)<input id="cLb" type="number" inputmode="decimal" min="10" max="200" step="any"></label>
+      <label>Weight (lb)<input id="cLb" type="number" inputmode="decimal" min="10" max="1000" step="any"></label>
       <label>Claimed range (mi)<input id="cMi" type="number" inputmode="decimal" min="1" max="200" step="any"></label>
       <label id="cWheelBox">Wheel size (in)<input id="cWheel" type="number" inputmode="decimal" min="5" max="30" step="any"></label>
       <label class="check"><input id="cRegen" type="checkbox"> Regen braking</label>
@@ -166,8 +166,8 @@
     <button type="button" class="back" data-go="pick">Back</button>
     <h2>Last bit</h2>
     <div class="grid">
-      <label>Your weight (lb)<input id="youRider" type="number" inputmode="numeric" min="50" max="400"></label>
-      <label>Bag or cargo (lb)<input id="youCargo" type="number" inputmode="numeric" min="0" max="200"></label>
+      <label>Your weight (lb)<input id="youRider" type="number" inputmode="numeric" min="50" max="1000"></label>
+      <label>Bag or cargo (lb)<input id="youCargo" type="number" inputmode="numeric" min="0" max="1000"></label>
     </div>
     <div class="row"><label for="youBatt">Battery right now</label><output id="youBattOut" for="youBatt"></output></div>
     <div class="cell"><input id="youBatt" type="range" min="0" max="100" step="1"></div>
@@ -179,8 +179,8 @@
   <div class="dhead"><h2 id="setTitle">Settings</h2><button type="button" class="icon" data-close aria-label="Close">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <div class="grid">
-    <label>Your weight (lb)<input id="setRider" type="number" inputmode="numeric" min="50" max="400"></label>
-    <label>Bag or cargo (lb)<input id="setCargo" type="number" inputmode="numeric" min="0" max="200"></label>
+    <label>Your weight (lb)<input id="setRider" type="number" inputmode="numeric" min="50" max="1000"></label>
+    <label>Bag or cargo (lb)<input id="setCargo" type="number" inputmode="numeric" min="0" max="1000"></label>
     <label>Keep in reserve
       <select id="setReserve"><option value="0">Nothing</option><option value="5">5%</option><option value="10">10%</option><option value="15">15%</option><option value="20">20%</option></select>
     </label>

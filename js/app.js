@@ -1134,7 +1134,7 @@
       const x = parseFloat($('#' + id).value);
       return Number.isFinite(x) && x >= lo && x <= hi ? x : null;
     };
-    const volts = num('cVolts', 12, 100), ah = num('cAh', 1, 100), w = num('cW', 100, 10000), mph = num('cMph', 5, 70), lb = num('cLb', 10, 200);
+    const volts = num('cVolts', 12, 100), ah = num('cAh', 1, 100), w = num('cW', 100, 10000), mph = num('cMph', 5, 70), lb = num('cLb', 10, 1000);
     if ([volts, ah, w, mph, lb].includes(null)) {
       toast('Check the numbers: volts, amp-hours, motor watts, top speed and weight are all needed.');
       return;
@@ -1161,8 +1161,8 @@
   }
   $('#youBatt').addEventListener('input', paintYouBatt);
   $('#setupDone').addEventListener('click', () => {
-    S.riderLb = clamp(+$('#youRider').value || 165, 50, 400);
-    S.cargoLb = clamp(+$('#youCargo').value || 0, 0, 200);
+    S.riderLb = clamp(+$('#youRider').value || 165, 50, 1000);
+    S.cargoLb = clamp(+$('#youCargo').value || 0, 0, 1000);
     S.battery = clamp(+$('#youBatt').value, 0, 100);
     save();
     setup.close();
@@ -1207,8 +1207,8 @@
     const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     if (e.target.closest('[data-close]') || (e.target === setDlg && outside)) setDlg.close();
   });
-  $('#setRider').addEventListener('change', e => { S.riderLb = clamp(+e.target.value || 165, 50, 400); e.target.value = S.riderLb; save(); update(); });
-  $('#setCargo').addEventListener('change', e => { S.cargoLb = clamp(+e.target.value || 0, 0, 200); e.target.value = S.cargoLb; save(); update(); });
+  $('#setRider').addEventListener('change', e => { S.riderLb = clamp(+e.target.value || 165, 50, 1000); e.target.value = S.riderLb; save(); update(); });
+  $('#setCargo').addEventListener('change', e => { S.cargoLb = clamp(+e.target.value || 0, 0, 1000); e.target.value = S.cargoLb; save(); update(); });
   $('#setReserve').addEventListener('change', e => { S.reserve = +e.target.value; save(); update(); });
   $('#setAge').addEventListener('change', e => { S.age = e.target.value; save(); update(); });
   $('#setMap').addEventListener('change', e => setBase(e.target.value));
